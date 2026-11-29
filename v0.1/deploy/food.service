@@ -1,0 +1,23 @@
+# 餐易订后端 systemd 服务单元（示例）
+# 安装：cp deploy/food.service /etc/systemd/system/food.service
+#       cp deploy/env.example /etc/food/food.env 并填入真实值（chmod 600）
+#       systemctl daemon-reload && systemctl enable --now food
+[Unit]
+Description=CanYiDing Food Backend (Spring Boot)
+After=network.target mysql.service redis-server.service
+Wants=mysql.service redis-server.service
+
+[Service]
+Type=simple
+User=food
+Group=food
+# 工作目录固定：上传文件 files/ 与 ip2region 数据 ip/ 都相对此目录，必须持久化并纳入备份
+WorkingDirectory=/opt/food
+EnvironmentFile=/etc/food/food.env
+ExecStart=/usr/bin/java -Xms256m -Xmx768m -jar /opt/food/food.jar --spring.profiles.active=prod
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
