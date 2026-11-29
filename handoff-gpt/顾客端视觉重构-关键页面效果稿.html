@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B1 顾客端视觉重构 · 关键页面效果稿（静态预览）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #EDEAE3; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #252723; padding: 24px 12px 48px; }
+  .note { max-width: 430px; margin: 0 auto 20px; font-size: 13px; line-height: 1.7; color: #6B675E; }
+  .note b { color: #252723; }
+  .phone { max-width: 430px; margin: 0 auto 28px; background: #F6F4EF; border-radius: 24px; overflow: hidden; box-shadow: 0 8px 32px rgba(37,39,35,.16); border: 1px solid #E7E2D8; }
+  .caption { max-width: 430px; margin: -18px auto 28px; font-size: 12px; color: #8A744E; text-align: center; }
+  /* 通用 */
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #FCFBF8; border-bottom: 1px solid #E7E2D8; position: sticky; top: 0; }
+  .logo { font-weight: 800; font-size: 18px; color: #8A744E; }
+  .logo small { font-size: 11px; color: #B69A70; font-weight: 600; margin-left: 2px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: #B69A70; color: #252723; }
+  .btn-ghost { background: transparent; color: #252723; }
+  .btn-dark { background: #252723; color: #FCFBF8; }
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge-open { background: #E7F0E4; color: #3F6B34; }
+  .badge-warm { background: rgba(182,154,112,.14); color: #8A744E; }
+  .badge-done { background: #E7F0E4; color: #3F6B34; }
+  .badge-plain { background: #EFEDE8; color: #6B675E; }
+  .card { background: #FCFBF8; border: 1px solid #E7E2D8; border-radius: 14px; box-shadow: 0 1px 2px rgba(37,39,35,.05); }
+  .muted { color: rgba(37,39,35,.55); }
+  .price { color: #8A744E; font-weight: 800; }
+  /* 门店头图 */
+  .hero { position: relative; height: 168px; background: linear-gradient(135deg, #D9C6A5 0%, #B69A70 55%, #8A744E 100%); }
+  .hero::after { content: "门店主图位 · 商家上传的招牌菜图（topImage）"; position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; color: rgba(255,255,255,.85); }
+  .hero .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 44px; }
+  .store-head { padding: 16px; background: #FCFBF8; border-bottom: 1px solid #E7E2D8; }
+  .store-head h1 { font-size: 20px; font-weight: 800; }
+  .store-head p { font-size: 13px; color: rgba(37,39,35,.55); margin-top: 4px; line-height: 1.6; }
+  .store-meta { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; font-size: 12px; color: rgba(37,39,35,.6); }
+  .table-tip { margin: 12px 16px 0; padding: 10px 12px; border-radius: 10px; background: rgba(182,154,112,.12); border: 1px solid rgba(182,154,112,.35); font-size: 13px; color: #6B5B3E; }
+  .cats { display: flex; gap: 8px; padding: 14px 16px 4px; overflow-x: auto; }
+  .cat { flex-shrink: 0; min-height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #E7E2D8; background: #FCFBF8; font-size: 14px; color: #252723; }
+  .cat.on { background: #B69A70; border-color: #B69A70; color: #252723; font-weight: 700; }
+  .dishes { padding: 12px 16px 16px; display: grid; gap: 12px; }
+  .dish { display: flex; gap: 12px; padding: 12px; }
+  .dish .img { width: 92px; height: 92px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(135deg, #EFE6D4, #DCC9A8); display: flex; align-items: center; justify-content: center; font-size: 30px; }
+  .dish h3 { font-size: 16px; font-weight: 700; }
+  .dish .desc { font-size: 12px; color: rgba(37,39,35,.5); margin: 4px 0 8px; line-height: 1.5; }
+  .dish .row { display: flex; align-items: center; justify-content: space-between; }
+  .dish .sales { font-size: 11px; color: rgba(37,39,35,.45); margin-left: 6px; }
+  .add { width: 44px; height: 44px; border-radius: 50%; border: none; background: #B69A70; color: #252723; font-size: 22px; font-weight: 700; }
+  .cartbar { margin: 0 16px 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; border-radius: 16px; background: #252723; color: #FCFBF8; box-shadow: 0 6px 20px rgba(37,39,35,.25); }
+  .cartbar .total { font-size: 18px; font-weight: 800; }
+  .cartbar .sub { font-size: 11px; opacity: .65; }
+  .cartbar .btn { margin-left: auto; min-height: 44px; }
+  /* 弹窗 */
+  .modal { padding: 16px; }
+  .modal h2 { font-size: 18px; font-weight: 800; }
+  .modal .sub { font-size: 13px; color: rgba(37,39,35,.55); margin-top: 4px; line-height: 1.6; }
+  .gallery { height: 150px; border-radius: 12px; background: linear-gradient(135deg, #EFE6D4, #DCC9A8); display: flex; align-items: center; justify-content: center; font-size: 36px; margin-bottom: 10px; }
+  .spec-group { font-size: 13px; font-weight: 700; color: rgba(37,39,35,.7); margin: 14px 0 8px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E7E2D8; background: #FCFBF8; font-size: 14px; }
+  .chip.on { background: #B69A70; border-color: #B69A70; font-weight: 700; }
+  .price-row { display: flex; align-items: center; justify-content: space-between; background: #F6F4EF; border: 1px solid #E7E2D8; border-radius: 12px; padding: 12px 14px; margin-top: 16px; }
+  .qty { display: flex; align-items: center; gap: 4px; }
+  .qty button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #E7E2D8; background: #FCFBF8; font-size: 20px; }
+  .qty span { min-width: 28px; text-align: center; font-weight: 700; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .modal-actions .btn { flex: 1; }
+  .line { display: flex; justify-content: space-between; font-size: 14px; padding: 7px 0; }
+  .line.total { border-top: 1px solid #E7E2D8; margin-top: 6px; padding-top: 12px; font-weight: 800; font-size: 16px; }
+  .field { width: 100%; min-height: 44px; border: 1px solid #E7E2D8; border-radius: 10px; background: #FCFBF8; padding: 0 12px; font-size: 14px; margin-top: 6px; }
+  .field-label { font-size: 13px; font-weight: 700; margin-top: 14px; display: block; }
+  .mock-note { font-size: 12px; color: #8A744E; background: rgba(182,154,112,.1); border: 1px dashed rgba(138,116,78,.5); border-radius: 10px; padding: 8px 10px; margin-top: 12px; line-height: 1.6; }
+  /* 时间线 */
+  .tl { padding: 4px 0 2px; }
+  .tl-step { display: flex; gap: 10px; }
+  .tl-dot-col { display: flex; flex-direction: column; align-items: center; }
+  .tl-dot { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; }
+  .tl-dot.done { background: #B69A70; color: #252723; }
+  .tl-dot.now { background: #252723; color: #FCFBF8; }
+  .tl-dot.todo { background: #EFEDE8; color: #9A958A; border: 1px solid #E7E2D8; }
+  .tl-line { width: 2px; flex: 1; min-height: 26px; background: #E7E2D8; }
+  .tl-line.done { background: #B69A70; }
+  .tl-body { padding-bottom: 18px; }
+  .tl-body .t { font-size: 14px; font-weight: 700; }
+  .tl-body .d { font-size: 12px; color: rgba(37,39,35,.5); margin-top: 2px; }
+  .order-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 0; }
+  .order-no { font-family: monospace; font-size: 13px; color: rgba(37,39,35,.6); }
+  .order-items { padding: 12px 16px; font-size: 14px; line-height: 2; }
+  .order-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 16px; border-top: 1px solid #E7E2D8; margin: 0 16px; padding-left: 0; padding-right: 0; }
+</style>
+</head>
+<body>
+<p class="note"><b>B1 顾客端视觉重构 · 关键页面效果稿（静态预览，仅供 GPT 复核设计方向）</b><br>
+品牌语言与商家后台 A2 共用：底色 #F6F4EF、卡片 #FCFBF8、边框 #E7E2D8、文字 #252723、品牌色 #B69A70、品牌深色 #8A744E；圆角 12–14px；主按钮改为品牌金棕（原 daisyUI 紫色）；关键操作高度 ≥44px。菜品图为占位渐变，实际用商家上传的 topImage。</p>
+
+<!-- ===== 效果稿 1：店铺菜单页 ===== -->
+<div class="phone">
+  <div class="topbar"><span class="logo">餐易订<small>· 精品餐厅数字菜单</small></span><button class="btn btn-ghost" style="min-height:36px;font-size:13px">我的订单</button></div>
+  <div class="hero"><div class="ph">🍽️</div></div>
+  <div class="store-head">
+    <h1>示例餐厅 · 川香小馆 <span class="badge badge-open">营业中</span></h1>
+    <p>现炒川菜 · 选用本地新鲜食材，每日现熬高汤，招牌红烧肉慢炖两小时。</p>
+    <div class="store-meta"><span>营业时间 10:30–21:30</span><span>·</span><span>上海市嘉定区示例路 1 号</span><span>·</span><span>月售 1200+</span></div>
+  </div>
+  <div class="table-tip">扫码点餐 · 1 号桌（4 人桌），下单后将自动绑定此餐桌</div>
+  <div class="cats"><button class="cat on">全部</button><button class="cat">招牌菜</button><button class="cat">凉菜</button><button class="cat">主食</button><button class="cat">饮品</button></div>
+  <div class="dishes">
+    <div class="card dish">
+      <div class="img">🥘</div>
+      <div style="flex:1;min-width:0">
+        <h3>红烧肉</h3>
+        <p class="desc">五花肉慢炖两小时，肥而不腻，入口即化</p>
+        <div class="row"><span><span class="price" style="font-size:18px">¥28</span><span class="sales">月售 320</span></span><button class="add">＋</button></div>
+      </div>
+    </div>
+    <div class="card dish">
+      <div class="img">🥬</div>
+      <div style="flex:1;min-width:0">
+        <h3>蒜蓉西兰花</h3>
+        <p class="desc">清爽解腻，现炒现上</p>
+        <div class="row"><span><span class="price" style="font-size:18px">¥16</span><span class="sales">月售 210</span></span><button class="add">＋</button></div>
+      </div>
+    </div>
+    <div class="card dish" style="opacity:.65">
+      <div class="img">🍜</div>
+      <div style="flex:1;min-width:0">
+        <h3>担担面 <span class="badge badge-plain">已售罄</span></h3>
+        <p class="desc">手工面条，麻酱浓郁</p>
+        <div class="row"><span><span class="price" style="font-size:18px">¥18</span><span class="sales">月售 180</span></span><button class="add" disabled style="opacity:.4">＋</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="cartbar">
+    <div><div class="total">¥44.00</div><div class="sub">已选 2 件 · 点击查看购物车</div></div>
+    <button class="btn btn-primary">去结算</button>
+  </div>
+</div>
+<p class="caption">效果稿 1 — 店铺菜单页：暖白底色、门店头图、分类胶囊、菜品横向卡片、深色购物车底栏</p>
+
+<!-- ===== 效果稿 2：规格选择弹窗 ===== -->
+<div class="phone">
+  <div class="modal">
+    <div class="gallery">🥘</div>
+    <h2>红烧肉</h2>
+    <p class="sub">五花肉慢炖两小时，肥而不腻，入口即化</p>
+    <div class="spec-group">规格</div>
+    <div class="chips"><button class="chip on">小份</button><button class="chip">大份</button></div>
+    <div class="spec-group">辣度</div>
+    <div class="chips"><button class="chip">不辣</button><button class="chip on">微辣</button><button class="chip">中辣</button></div>
+    <div class="price-row">
+      <div><div style="font-size:12px" class="muted">剩余 12 份</div><div><span class="price" style="font-size:24px">¥28.00</span> <s style="font-size:12px;color:rgba(37,39,35,.4)">¥32.00</s></div></div>
+      <div class="qty"><button>−</button><span>1</span><button>＋</button></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost">关闭</button><button class="btn btn-primary">加入购物车</button></div>
+    <div class="mock-note">改动点：规格选项改为 44px 高胶囊（原 badge-lg 约 32px）；数量加减改为 44px 圆形按钮（原 btn-xs 约 24px）；价格区用暖白底 + 品牌金棕价；折扣价保留删除线原价。</div>
+  </div>
+</div>
+<p class="caption">效果稿 2 — 规格选择弹窗（SkuPickerModal）：胶囊规格、44px 数量步进、品牌价</p>
+
+<!-- ===== 效果稿 3：结算弹窗 ===== -->
+<div class="phone">
+  <div class="modal">
+    <h2>确认订单</h2>
+    <p class="sub">扫码点餐 · 1 号桌，堂食到店支付</p>
+    <div style="margin-top:14px">
+      <div class="line"><span>红烧肉（小份/微辣）× 1</span><span>¥28.00</span></div>
+      <div class="line"><span>蒜蓉西兰花 × 1</span><span>¥16.00</span></div>
+      <div class="line total"><span>合计</span><span class="price" style="font-size:18px">¥44.00</span></div>
+    </div>
+    <label class="field-label">手机号（已关联会员）</label>
+    <div class="field" style="display:flex;align-items:center;color:rgba(37,39,35,.7)">138****8888</div>
+    <div class="mock-note" style="margin-top:8px">本店会员 · 128 积分 · 本店消费 5 次 — 下单成功后可累积 44 会员积分</div>
+    <label class="field-label">备注（如：少辣、不要香菜）</label>
+    <input class="field" placeholder="选填">
+    <div class="modal-actions"><button class="btn btn-ghost">取消</button><button class="btn btn-primary">提交订单</button></div>
+    <div class="mock-note">改动点：金额区品牌金棕；会员信息卡片暖底描边；输入框 44px 高、圆角 10px；保持“堂食到店支付”文案与手机号/备注逻辑不变。优惠券：当前下单流程无选用入口（见报告问题 Q2），本稿未虚构。</div>
+  </div>
+</div>
+<p class="caption">效果稿 3 — 结算弹窗：金额汇总、会员卡片、备注、提交</p>
+
+<!-- ===== 效果稿 4：我的订单 · 状态时间线 ===== -->
+<div class="phone">
+  <div class="topbar"><span class="logo">餐易订</span><button class="btn btn-ghost" style="min-height:36px;font-size:13px">继续点餐</button></div>
+  <div style="padding:14px 16px 0;display:flex;gap:8px;overflow-x:auto">
+    <button class="cat on">全部</button><button class="cat">待接单</button><button class="cat">制作中</button><button class="cat">已出餐</button><button class="cat">已完成</button>
+  </div>
+  <div style="padding:12px 16px">
+    <div class="card">
+      <div class="order-head"><span class="order-no">20261129-0102-983771</span><span class="badge badge-warm">制作中</span></div>
+      <div class="order-items">红烧肉（小份/微辣）× 1　<span class="price">¥28.00</span><br>蒜蓉西兰花 × 1　<span class="price">¥16.00</span></div>
+      <div style="padding:0 16px 6px">
+        <div class="tl">
+          <div class="tl-step"><div class="tl-dot-col"><div class="tl-dot done">✓</div><div class="tl-line done"></div></div><div class="tl-body"><div class="t">已下单</div><div class="d">11-29 21:30 · 下单成功，等待店家接单</div></div></div>
+          <div class="tl-step"><div class="tl-dot-col"><div class="tl-dot done">✓</div><div class="tl-line done"></div></div><div class="tl-body"><div class="t">已接单</div><div class="d">11-29 21:31 · 店家已接单</div></div></div>
+          <div class="tl-step"><div class="tl-dot-col"><div class="tl-dot now">3</div><div class="tl-line"></div></div><div class="tl-body"><div class="t">制作中</div><div class="d">正在为您精心制作…</div></div></div>
+          <div class="tl-step"><div class="tl-dot-col"><div class="tl-dot todo">4</div><div class="tl-line"></div></div><div class="tl-body"><div class="t">已出餐</div><div class="d">出餐后可到店取餐 / 等待上菜</div></div></div>
+          <div class="tl-step"><div class="tl-dot-col"><div class="tl-dot todo">5</div></div><div class="tl-body" style="padding-bottom:2px"><div class="t">已完成</div><div class="d">用餐愉快，欢迎评价</div></div></div>
+        </div>
+      </div>
+      <div class="order-foot"><span style="font-size:13px" class="muted">合计 <b class="price" style="font-size:17px">¥44.00</b> · 未支付</span><span><button class="btn btn-ghost" style="min-height:36px;font-size:13px">加菜</button> <button class="btn btn-primary" style="min-height:36px;font-size:13px;padding:0 14px">立即支付</button></span></div>
+    </div>
+    <div class="mock-note">时间线说明：节点由订单 status 推导（纯视觉，不改状态机）；“已下单/已接单/已完成”时间取后端已有的 createTime / confirmTime / completeTime；“制作中/已出餐”后端无对应时间戳，只显示状态文案不显示时间（见报告 §7 问题 Q1）。已取消订单走单独分支：仅显示“已下单 → 已取消 + 取消原因”。</div>
+  </div>
+</div>
+<p class="caption">效果稿 4 — 我的订单卡片 + 订单状态时间线（新增组件，MyOrders 展开详情内或卡片内嵌）</p>
+
+<p class="note" style="text-align:center">—— 静态效果稿结束 · 实施前须经 GPT 复核 ——</p>
+</body>
+</html>
