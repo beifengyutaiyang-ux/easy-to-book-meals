@@ -52,7 +52,7 @@
         </template>
 
         <div v-else class="py-8">
-          <span class="text-4xl">😕</span>
+          <div class="qg-empty-mark mx-auto">券</div>
           <p class="text-base-content/50 mt-3">{{ errorMessage || '优惠券不存在' }}</p>
           <router-link to="/" class="btn btn-primary btn-sm mt-4">返回首页</router-link>
         </div>
@@ -166,3 +166,19 @@ const periodText = (c) => {
   return `${fmt(c.startTime) || '即时'} ~ ${c.endTime ? fmt(c.endTime) : '长期'}`
 }
 </script>
+
+<style scoped>
+/** 空状态标记：暖色渐变圆块 + 文字，不用 emoji 占位（与 MyOrders 同款） */
+.qg-empty-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #E8EDE4, #DCE4D4);
+  color: #53664B;
+}
+</style>

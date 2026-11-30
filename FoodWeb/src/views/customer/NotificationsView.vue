@@ -19,7 +19,7 @@
 
       <div v-else-if="notifications.length === 0" class="card bg-base-100 shadow-sm">
         <div class="card-body items-center py-20 text-center">
-          <span class="text-5xl mb-3">🔔</span>
+          <div class="qg-empty-mark mb-3">讯</div>
           <p class="text-base-content/50">暂无消息通知</p>
         </div>
       </div>
@@ -259,3 +259,19 @@ const handleDelete = async (n) => {
   }
 }
 </script>
+
+<style scoped>
+/** 空状态标记：暖色渐变圆块 + 文字，不用 emoji 占位（与 MyOrders 同款） */
+.qg-empty-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #E8EDE4, #DCE4D4);
+  color: #53664B;
+}
+</style>

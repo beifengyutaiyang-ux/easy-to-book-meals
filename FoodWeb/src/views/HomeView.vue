@@ -35,7 +35,7 @@
 
       <div v-else-if="stores.length === 0" class="card bg-base-100 shadow-sm">
         <div class="card-body items-center py-20 text-center">
-          <span class="text-5xl mb-3">🏪</span>
+          <div class="qg-empty-mark mb-3">店</div>
           <p class="text-base-content/50">暂无营业中的门店</p>
         </div>
       </div>
@@ -55,7 +55,7 @@
                 :alt="store.storeName"
                 class="w-full h-full object-cover"
               />
-              <div v-else class="w-full h-full flex items-center justify-center text-5xl">🍽️</div>
+              <div v-else class="w-full h-full flex items-center justify-center bg-gradient-to-br from-base-300 to-base-200"><span class="text-sm font-medium text-base-content/50">暂无图片</span></div>
             </figure>
             <div class="card-body p-4">
               <div class="flex items-center justify-between">
@@ -153,5 +153,18 @@ const shortAddress = (addr) => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/** 空状态标记：暖色渐变圆块 + 文字，不用 emoji 占位（与 MyOrders 同款） */
+.qg-empty-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #E8EDE4, #DCE4D4);
+  color: #53664B;
 }
 </style>

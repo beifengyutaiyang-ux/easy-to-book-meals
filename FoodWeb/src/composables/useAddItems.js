@@ -87,6 +87,8 @@ export function useAddItems(options = {}) {
       })
     }
     toast.success('已加入加菜清单')
+    // 加入后立即关闭规格弹窗，回到加菜弹窗；否则规格弹窗会盖住父弹窗的「确认加菜」按钮
+    closeSkuPicker()
   }
 
   const changePendingQty = (index, delta) => {

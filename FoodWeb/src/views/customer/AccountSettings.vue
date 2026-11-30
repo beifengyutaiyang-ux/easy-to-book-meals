@@ -103,7 +103,7 @@
                 <label class="label"><span class="label-text">原手机号验证码 *</span></label>
                 <div class="flex gap-2">
                   <input v-model.trim="phoneForm.oldCode" type="text" inputmode="numeric" maxlength="6"
-                         class="input input-bordered flex-1" placeholder="发送到原手机号 {{ maskedPhone }} 的验证码" required />
+                         class="input input-bordered flex-1 min-w-0" placeholder="发送到原手机号 {{ maskedPhone }} 的验证码" required />
                   <VerifyCodeButton :phone="currentPhone" scene="change_phone_old" />
                 </div>
               </div>
@@ -123,7 +123,7 @@
                 <label class="label"><span class="label-text">新手机号验证码 *</span></label>
                 <div class="flex gap-2">
                   <input v-model.trim="phoneForm.newCode" type="text" inputmode="numeric" maxlength="6"
-                         class="input input-bordered flex-1" placeholder="发送到新手机号的验证码" required />
+                         class="input input-bordered flex-1 min-w-0" placeholder="发送到新手机号的验证码" required />
                   <VerifyCodeButton :phone="phoneForm.newPhone" scene="change_phone_new"
                                     :disabled="!isNewPhoneValid" />
                 </div>

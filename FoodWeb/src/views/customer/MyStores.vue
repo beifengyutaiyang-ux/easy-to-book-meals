@@ -31,7 +31,7 @@
 
       <div v-else-if="stores.length === 0" class="card bg-base-100 shadow-sm">
         <div class="card-body items-center py-20 text-center">
-          <span class="text-5xl mb-3">🏪</span>
+          <div class="qg-empty-mark mb-3">店</div>
           <h3 class="text-lg font-bold">还没有自己的门店</h3>
           <p class="text-base-content/50 text-sm max-w-md">
             创建门店提交平台审核，审核通过后您将成为店主，可在门店管理端经营自己的店铺。
@@ -46,7 +46,7 @@
         <div v-for="store in stores" :key="store.id" class="card bg-base-100 shadow-sm border border-base-200 flex flex-col">
           <figure class="h-36 bg-base-200 overflow-hidden relative">
             <img v-if="store.logoUrl" :src="store.logoUrl" :alt="store.storeName" class="w-full h-full object-cover" />
-            <div v-else class="w-full h-full flex items-center justify-center text-5xl">🍽️</div>
+            <div v-else class="w-full h-full flex items-center justify-center bg-gradient-to-br from-base-300 to-base-200"><span class="text-sm font-medium text-base-content/50">暂无图片</span></div>
             <span :class="['badge badge-sm absolute top-2 right-2', statusBadge(store.status)]">
               {{ statusText(store.status) }}
             </span>
@@ -106,7 +106,7 @@
             <div class="flex items-center gap-4">
               <figure class="w-24 h-24 rounded-xl bg-base-200 overflow-hidden flex-shrink-0 border border-base-300">
                 <img v-if="storeForm.logoUrl" :src="storeForm.logoUrl" alt="店铺Logo" class="w-full h-full object-cover" />
-                <div v-else class="w-full h-full flex items-center justify-center text-4xl text-base-content/30">🏪</div>
+                <div v-else class="w-full h-full flex items-center justify-center bg-gradient-to-br from-base-300 to-base-200"><span class="text-[11px] font-medium text-base-content/50">暂无图片</span></div>
               </figure>
               <div class="flex flex-col gap-2">
                 <button type="button" class="btn btn-outline btn-sm" @click="showLogoModal = true">
@@ -272,5 +272,18 @@ const formatTime = (ts) => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/** 空状态标记：暖色渐变圆块 + 文字，不用 emoji 占位（与 MyOrders 同款） */
+.qg-empty-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #E8EDE4, #DCE4D4);
+  color: #53664B;
 }
 </style>
