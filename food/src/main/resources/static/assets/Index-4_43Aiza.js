@@ -1,0 +1,1 @@
+import{c as e,d as t,t as n,w as r}from"./_plugin-vue_export-helper-jcZyasUp.js";var i={};function a(n,i){return r(),t(`div`,null,[...i[0]||=[e(`h1`,null,`系统管理`,-1)]])}var o=n(i,[[`render`,a]]);export{o as default};
