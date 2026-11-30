@@ -66,7 +66,9 @@
           <div class="relative h-32 sm:h-40 overflow-hidden rounded-b-2xl">
             <img v-if="headerImage" :src="headerImage" :alt="store?.storeName" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full bg-gradient-to-br from-base-300 via-base-200 to-base-300 flex items-center justify-center">
-              <span class="text-lg font-bold text-base-content/40">{{ store?.storeName || '餐易订' }}</span>
+              <div class="px-4 text-center">
+                <span class="text-lg font-bold text-base-content/40 leading-snug line-clamp-2">{{ store?.storeName || '餐易订' }}</span>
+              </div>
             </div>
             <div class="absolute inset-0 bg-gradient-to-t from-base-100/50 to-transparent pointer-events-none"></div>
           </div>
@@ -84,7 +86,9 @@
               <div class="flex-1 min-w-0">
                 <div class="text-[10px] tracking-[0.22em] font-bold text-secondary">苔庭 QUIET GARDEN · 当季菜单</div>
                 <div class="flex items-center gap-2 flex-wrap mt-1">
-                  <h1 class="text-xl font-bold truncate font-serif">{{ store?.storeName || '加载中...' }}</h1>
+                  <div class="min-w-0 flex-1 basis-full sm:basis-auto">
+                    <h1 class="text-base sm:text-xl font-bold font-serif leading-snug line-clamp-2">{{ store?.storeName || '加载中...' }}</h1>
+                  </div>
                   <span :class="['badge badge-sm', store?.status === 0 ? 'badge-success' : 'badge-info']">
                     {{ store?.status === 0 ? '营业中' : '休息中' }}
                   </span>
@@ -680,6 +684,10 @@ const navRef = ref(null)
 const indicatorRef = ref(null)
 let sectionObserver = null
 let navClickLock = false
+/** 点击导航锁定的目标分类 id（P1-1：滚动完成前保持目标分类激活，不用固定时长判定） */
+let navClickTarget = null
+let navClickTimer = null
+let navClickRaf = null
 
 /** 苔绿指示条跟随当前激活分类（位置相对导航容器，滚动时两者同移） */
 const moveIndicator = () => {
@@ -694,7 +702,7 @@ const moveIndicator = () => {
   ind.style.transform = `translateY(${r.top - nr.top}px)`
 }
 
-/** 滚动监听：当前可见分区自动激活对应分类（点击导航后 850ms 内锁定，避免抢控制权） */
+/** 滚动监听：当前可见分区自动激活对应分类（点击导航锁定期间不抢控制权） */
 const setupScrollSpy = () => {
   if (sectionObserver) sectionObserver.disconnect()
   const sections = [...document.querySelectorAll('[data-cat-section]')]
@@ -708,26 +716,117 @@ const setupScrollSpy = () => {
       const raw = vis[0].target.dataset.catId
       const id = raw === 'other' ? 'other' : Number(raw)
       if (id !== activeCategory.value) activeCategory.value = id
+    } else {
+      // 观测带内没有任何分区（如瞬时跳回页顶、视口变化后）：按观测带上沿重算，
+      // 避免激活态滞留旧分类（与 resize 重算共用同一判定）
+      syncActiveFromScroll()
     }
   }, { rootMargin: '-18% 0px -65% 0px', threshold: [0, 0.1, 0.25, 0.5] })
   sections.forEach(s => sectionObserver.observe(s))
 }
 
-/** 点击分类：激活并平滑滚动到对应分区 */
+/**
+ * 解除点击导航锁定（P1-1）：清定时器、停滚动检测、撤手动滚动监听。
+ * 锁只在点击滚动期间存在，解除后 IntersectionObserver 重新接管。
+ */
+const clearNavClickLock = () => {
+  navClickLock = false
+  navClickTarget = null
+  if (navClickTimer) { clearTimeout(navClickTimer); navClickTimer = null }
+  if (navClickRaf) { cancelAnimationFrame(navClickRaf); navClickRaf = null }
+  window.removeEventListener('wheel', onUserScrollDuringLock, { passive: true })
+  window.removeEventListener('touchmove', onUserScrollDuringLock, { passive: true })
+  // 锁解除后观察器不会对已有交叉状态补发回调：按当前滚动位置重算一次，
+  // 否则激活态会滞留在点击目标上（中途手动滚动后尤其明显）
+  if (navRef.value) syncActiveFromScroll()
+}
+
+/** 用户在点击滚动中途手动滚动（滚轮/触摸）：先瞬时定格在当前位置，截断进行中的平滑滚动，再解除锁定，交给观察器接管 */
+const onUserScrollDuringLock = () => {
+  window.scrollTo({ top: window.scrollY, behavior: 'instant' })
+  clearNavClickLock()
+}
+
+/**
+ * 滚动完成检测（P1-1）：逐帧检查目标分区是否到达落点且滚动位置连续两帧稳定，
+ * 满足才解除锁定。平滑滚动耗时不固定（远距离跳转可能超过 850ms），不用固定时长判定。
+ * 落点：目标分区顶部到达视口顶部附近（scrollIntoView block:start，实测约 76px）；
+ * 若页面已到底无法再滚，也视为到达。
+ */
+const watchScrollEnd = (targetEl) => {
+  let stableFrames = 0
+  let lastY = window.scrollY
+  const tick = () => {
+    const y = window.scrollY
+    const top = targetEl.getBoundingClientRect().top
+    const atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 2
+    const arrived = (top >= -4 && top <= 140) || atBottom
+    if (arrived && Math.abs(y - lastY) < 1) {
+      stableFrames++
+      if (stableFrames >= 2) { clearNavClickLock(); return }
+    } else {
+      stableFrames = 0
+    }
+    lastY = y
+    navClickRaf = requestAnimationFrame(tick)
+  }
+  navClickRaf = requestAnimationFrame(tick)
+}
+
+/**
+ * 点击分类：记录目标分类并保持激活，平滑滚动到对应分区。
+ * 滚动完成由 watchScrollEnd 按实际位置判定（不用 850ms 固定锁）；
+ * 兜底 3s 强制解除，避免锁永久滞留；减弱动效时为瞬时滚动，120ms 后解除。
+ */
 const scrollToCategory = (cat) => {
+  clearNavClickLock()
   activeCategory.value = cat.id
   navClickLock = true
+  navClickTarget = cat.id
   const el = document.getElementById('cat-' + cat.id)
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (el) {
     el.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      behavior: reduceMotion ? 'auto' : 'smooth',
       block: 'start'
     })
   }
-  setTimeout(() => { navClickLock = false }, 850)
+  window.addEventListener('wheel', onUserScrollDuringLock, { passive: true })
+  window.addEventListener('touchmove', onUserScrollDuringLock, { passive: true })
+  if (reduceMotion || !el) {
+    navClickTimer = setTimeout(clearNavClickLock, 120)
+  } else {
+    watchScrollEnd(el)
+    navClickTimer = setTimeout(clearNavClickLock, 3000)
+  }
 }
 
 watch(activeCategory, () => nextTick(moveIndicator))
+
+/**
+ * 视口尺寸变化时按当前滚动位置重算激活分类。
+ * IntersectionObserver 只在交叉状态变化时触发：滚动到底部后旋转/改变视口宽度，
+ * 若没有分区落入观测带（视口高度 18%~35% 处），激活态会滞留旧分类；resize 时用同一
+ * 观测带上沿（scrollY + 18% 视口高）重算一次，避免指示条与当前分区错位。
+ */
+const syncActiveFromScroll = () => {
+  if (navClickLock) return
+  const sections = [...document.querySelectorAll('[data-cat-section]')]
+  if (!sections.length) return
+  const line = window.scrollY + window.innerHeight * 0.18
+  let current = sections[0]
+  for (const s of sections) {
+    if (s.getBoundingClientRect().top + window.scrollY <= line) current = s
+  }
+  const raw = current.dataset.catId
+  const id = raw === 'other' ? 'other' : Number(raw)
+  if (id !== activeCategory.value) activeCategory.value = id
+}
+
+const onResize = () => {
+  syncActiveFromScroll()
+  moveIndicator()
+}
 
 /* ---------- 菜品卡片数量交互（苔庭） ---------- */
 
@@ -847,13 +946,14 @@ onMounted(async () => {
   await nextTick()
   setupScrollSpy()
   moveIndicator()
-  window.addEventListener('resize', moveIndicator)
+  window.addEventListener('resize', onResize)
   window.addEventListener('keydown', onKeyDown)
 })
 
 onUnmounted(() => {
   if (sectionObserver) sectionObserver.disconnect()
-  window.removeEventListener('resize', moveIndicator)
+  clearNavClickLock()
+  window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKeyDown)
   document.body.style.overflow = ''
   clearTimeout(sheetTimer)
