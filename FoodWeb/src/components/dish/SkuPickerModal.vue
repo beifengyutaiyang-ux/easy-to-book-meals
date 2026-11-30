@@ -98,7 +98,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { httpGet, isSuccess } from '@/utils/fetch'
 import toast from '@/utils/toast'
 import { formatSpecNames } from '@/utils/format'
-import { parseSpecs, hasEffectiveSpecs, deriveDisplayGroups } from '@/utils/specGroups'
+import { hasEffectiveSpecs, deriveDisplayGroups, effectiveSpecIdsOf } from '@/utils/specGroups'
 
 const props = defineProps({
   /** 当前选择的菜品（null 表示弹窗关闭），需包含 id / name / description */
@@ -225,7 +225,10 @@ const matchedSku = computed(() => {
   }
   const selectedIds = Object.values(selectedSpec.value).sort((a, b) => a - b)
   return skus.value.find(sku => {
-    const ids = parseSpecs(sku).slice().sort((a, b) => a - b)
+    // P1（B1 P0-3，P0-2 复核）：SKU 匹配也要用有效规格 ID 集合。
+    // deriveDisplayGroups() 只展示有效规格值（空名值已过滤），用户只能选到有效值；
+    // 若仍用原始 parseSpecs()，含空名值的混合 SKU（如 specs [202, 15]）永远比对不上。
+    const ids = effectiveSpecIdsOf(sku, specGroups.value).slice().sort((a, b) => a - b)
     return ids.length === selectedIds.length && ids.every((v, i) => v === selectedIds[i])
   }) || null
 })

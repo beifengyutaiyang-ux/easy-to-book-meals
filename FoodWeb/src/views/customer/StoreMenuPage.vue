@@ -224,9 +224,9 @@
                           </svg>
                         </button>
                         <div v-else-if="!dishSoldOut(dish)" class="flex items-center gap-1">
-                          <button class="qg-step-btn" @click.stop="changeDishQty(dish, -1)" aria-label="减少">−</button>
+                          <button class="qg-step-btn" @click.stop="changeDishQty(dish, -1)" aria-label="减少" :title="dishItems(dish).length > 1 ? '减少：' + primarySpecText(dish) : ''">−</button>
                           <span class="w-5 text-center text-sm font-medium">{{ dishQty(dish) }}</span>
-                          <button class="qg-step-btn" @click.stop="changeDishQty(dish, 1)" aria-label="增加">+</button>
+                          <button class="qg-step-btn" @click.stop="changeDishQty(dish, 1)" aria-label="增加" :disabled="primaryQty(dish) >= 99">+</button>
                         </div>
                       </div>
                     </div>
@@ -340,7 +340,7 @@
                 <div class="flex items-center gap-1">
                   <button class="qg-step-btn" @click="cart.changeQuantity(item.skuId, -1)" aria-label="减少">−</button>
                   <span class="w-7 text-center text-sm font-medium">{{ item.quantity }}</span>
-                  <button class="qg-step-btn" @click="cart.changeQuantity(item.skuId, 1)" aria-label="增加">+</button>
+                  <button class="qg-step-btn" @click="cart.changeQuantity(item.skuId, 1)" aria-label="增加" :disabled="item.quantity >= 99">+</button>
                 </div>
               </div>
             </div>
@@ -576,7 +576,14 @@ const showCartDrawer = ref(false)
 const sheetVisible = ref(false)
 let sheetTimer = null
 const openCartSheet = () => {
-  if (showCartDrawer.value) return
+  // P2-2（B1 P0-3）：先清除旧的关闭定时器。closeCartSheet() 用 200ms 延迟隐藏面板，
+  // 若用户在关闭动画未结束时再次点击打开，残留定时器会把刚打开的面板又隐藏掉，
+  // 表现为点击打开无效。面板已挂载（正在关闭）时直接恢复可见态即可。
+  clearTimeout(sheetTimer)
+  if (showCartDrawer.value) {
+    sheetVisible.value = true
+    return
+  }
   showCartDrawer.value = true
   requestAnimationFrame(() => requestAnimationFrame(() => { sheetVisible.value = true }))
 }
@@ -900,10 +907,25 @@ const dishQty = (dish) => dishItems(dish).reduce((sum, i) => sum + i.quantity, 0
 /**
  * 卡片步进操作的目标 SKU：取该菜品最近一次加入的条目。
  * 单规格菜品只有一个 SKU；多规格时按“后加入的先减”处理，不猜测用户意图。
+ * 行为定义（P2-1，B1 P0-3 明确）：卡片显示该菜品全部规格的总件数，
+ * 减号只减少最近加入的那个 SKU；购物车 Sheet 里各规格始终独立成行、
+ * 金额各自正确。减号按钮的 title 会注明当前减的是哪个规格。
  */
 const primarySkuId = (dish) => {
   const items = dishItems(dish)
   return items.length ? items[items.length - 1].skuId : null
+}
+
+/** 卡片步进目标 SKU 的当前数量（用于 99 上限禁用加号） */
+const primaryQty = (dish) => {
+  const items = dishItems(dish)
+  return items.length ? items[items.length - 1].quantity : 0
+}
+
+/** 卡片步进目标 SKU 的规格文案（多规格时减号按钮 title 用） */
+const primarySpecText = (dish) => {
+  const items = dishItems(dish)
+  return items.length ? (items[items.length - 1].specNamesText || '标准') : ''
 }
 
 const changeDishQty = (dish, delta) => {
@@ -1462,6 +1484,8 @@ const submitOrder = async () => {
   transition: transform .16s, background .2s;
 }
 .qg-step-btn:active { transform: scale(.88); }
+.qg-step-btn:disabled { opacity: .4; cursor: not-allowed; }
+.qg-step-btn:disabled:active { transform: none; }
 
 /* ---------- 菜品详情：视差大图 + 简介/原料/过敏原/忌口（2.2 原型） ---------- */
 /* 主图区：负边距顶满弹窗盒子（盒子 padding 1.5rem）；桌面圆角与盒子一致 */
@@ -1523,8 +1547,8 @@ const submitOrder = async () => {
   z-index: 3;
   top: 14px;
   right: 14px;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid #E7E2D8;
   background: #fcfbf8e8;

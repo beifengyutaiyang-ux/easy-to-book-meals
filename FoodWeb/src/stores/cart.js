@@ -69,11 +69,14 @@ export const useCartStore = defineStore('cart', () => {
 
   /**
    * 修改数量（减到 0 时移除）
+   * P1-2（B1 P0-3）：数量上限统一为 99，与 addItem() 一致。
+   * 上限放在 Store 层统一约束——卡片、购物车 Sheet、规格弹窗都走这里，
+   * 只在 Vue 按钮上限制拦不住连续点击导致的越界。
    */
   function changeQuantity(skuId, delta) {
     const item = items.value.find(i => i.skuId === skuId)
     if (!item) return
-    item.quantity += delta
+    item.quantity = Math.min(99, item.quantity + delta)
     if (item.quantity <= 0) {
       removeItem(skuId)
     }
