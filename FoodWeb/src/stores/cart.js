@@ -54,16 +54,20 @@ export const useCartStore = defineStore('cart', () => {
 
   /**
    * 加入购物车（同 SKU 数量累加）
+   * P0-4：新 SKU 首次插入也在 Store 层做 1–99 约束兜底（P0-3 只在 changeQuantity()
+   * 限了 99；规格弹窗自身限 99，但 Store 层是最后一道防线，任何调用方传 0/负数/
+   * 超大数量都不会写坏购物车）。已有 SKU 追加时同样钳制在 1–99。
    */
   function addItem(item) {
     if (storeId.value === null) {
       return
     }
+    const qty = Math.min(99, Math.max(1, Number(item.quantity) || 1))
     const existing = items.value.find(i => i.skuId === item.skuId)
     if (existing) {
-      existing.quantity = Math.min(existing.quantity + item.quantity, 99)
+      existing.quantity = Math.min(99, Math.max(1, existing.quantity + qty))
     } else {
-      items.value.push({ ...item, quantity: item.quantity || 1 })
+      items.value.push({ ...item, quantity: qty })
     }
   }
 

@@ -112,31 +112,35 @@
           <div v-if="currentTableOrder" class="px-4 pb-5">
             <div class="card bg-base-100 shadow-sm border border-base-300">
               <div class="card-body p-4">
-                <div class="flex items-center justify-between mb-2">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="badge badge-primary badge-sm">本桌订单</span>
-                    <span class="font-mono text-xs text-base-content/60">{{ currentTableOrder.orderNo }}</span>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <span class="badge badge-primary badge-sm shrink-0">本桌订单</span>
+                    <span class="font-mono text-xs text-base-content/60 truncate">{{ currentTableOrder.orderNo }}</span>
                   </div>
-                  <span class="badge badge-sm badge-ghost">{{ guestStatusText(currentTableOrder.status) }}</span>
+                  <span class="badge badge-sm badge-ghost shrink-0 whitespace-nowrap">{{ guestStatusText(currentTableOrder.status) }}</span>
                 </div>
-                <div class="space-y-1.5">
+                <div class="space-y-2">
                   <div v-for="it in currentTableOrder.items" :key="it.id"
-                       class="flex items-center gap-2 text-sm"
+                       class="flex items-start gap-2 text-sm"
                        :class="{ 'opacity-50': it.status === 1 }">
-                    <span class="min-w-0 flex-1 truncate">{{ it.dishName }}<span class="text-base-content/40" v-if="specNamesText(it.specNames)">（{{ specNamesText(it.specNames) }}）</span></span>
+                    <!-- 菜名最多两行（B1 P0-4）：360px 下本桌卡片仅约 200px 宽，单行 truncate 会把菜名压到 0 宽、一个字都看不见；规格降为次级截断文字 -->
+                    <div class="min-w-0 flex-1">
+                      <div class="qg-clamp-2 break-words leading-snug">{{ it.dishName }}</div>
+                      <div v-if="specNamesText(it.specNames)" class="truncate text-xs text-base-content/40">{{ specNamesText(it.specNames) }}</div>
+                    </div>
 
-                    <!-- 出餐状态：固定宽度，保证多行纵向对齐 -->
-                    <span v-if="it.status === 1"
-                          class="badge badge-error badge-xs sm:badge-sm w-16 shrink-0 gap-1">
-                      已退菜
-                    </span>
-                    <span v-else
-                          :class="['badge badge-xs sm:badge-sm w-16 shrink-0 gap-1', it.served === 1 ? 'badge-success' : 'badge-ghost']">
-                      {{ it.served === 1 ? '已出餐' : '未出餐' }}
-                    </span>
-
-                    <span class="w-8 shrink-0 text-right text-base-content/60">×{{ it.quantity }}</span>
-                    <span class="w-16 shrink-0 text-right font-medium text-secondary">¥{{ (Number(it.dealPrice) * it.quantity).toFixed(2) }}</span>
+                    <!-- 右侧纵向收紧：出餐状态徽章 + 数量·小计一行，保证状态/数量/金额对齐且不横向溢出 -->
+                    <div class="shrink-0 flex flex-col items-end gap-1">
+                      <span v-if="it.status === 1"
+                            class="badge badge-error badge-xs sm:badge-sm w-16 gap-1">
+                        已退菜
+                      </span>
+                      <span v-else
+                            :class="['badge badge-xs sm:badge-sm w-16 gap-1', it.served === 1 ? 'badge-success' : 'badge-ghost']">
+                        {{ it.served === 1 ? '已出餐' : '未出餐' }}
+                      </span>
+                      <span class="text-xs text-base-content/60 whitespace-nowrap">×{{ it.quantity }} · ¥{{ (Number(it.dealPrice) * it.quantity).toFixed(2) }}</span>
+                    </div>
                   </div>
                 </div>
                 <div class="flex items-center justify-between mt-3 pt-2 border-t border-base-200">
@@ -224,7 +228,7 @@
                           </svg>
                         </button>
                         <div v-else-if="!dishSoldOut(dish)" class="flex items-center gap-1">
-                          <button class="qg-step-btn" @click.stop="changeDishQty(dish, -1)" aria-label="减少" :title="dishItems(dish).length > 1 ? '减少：' + primarySpecText(dish) : ''">−</button>
+                          <button class="qg-step-btn" @click.stop="changeDishQty(dish, -1)" aria-label="减少" :title="dishItems(dish).length > 1 ? '减少最近新增：' + primarySpecText(dish) : ''">−</button>
                           <span class="w-5 text-center text-sm font-medium">{{ dishQty(dish) }}</span>
                           <button class="qg-step-btn" @click.stop="changeDishQty(dish, 1)" aria-label="增加" :disabled="primaryQty(dish) >= 99">+</button>
                         </div>
@@ -575,19 +579,26 @@ const showCartDrawer = ref(false)
 /** 购物车 Sheet 进场动画状态（与 showCartDrawer 分开，入场先挂载再滑入） */
 const sheetVisible = ref(false)
 let sheetTimer = null
+/** 购物车 Sheet 入场 RAF 令牌（B1 P0-4）：打开时安排的双 RAF 若在关闭前才执行，旧回调会把 sheetVisible 重新设为 true、让面板在关闭后闪现；每次打开/关闭递增令牌使过期回调失效。 */
+let sheetOpenToken = 0
 const openCartSheet = () => {
   // P2-2（B1 P0-3）：先清除旧的关闭定时器。closeCartSheet() 用 200ms 延迟隐藏面板，
   // 若用户在关闭动画未结束时再次点击打开，残留定时器会把刚打开的面板又隐藏掉，
   // 表现为点击打开无效。面板已挂载（正在关闭）时直接恢复可见态即可。
   clearTimeout(sheetTimer)
+  const token = ++sheetOpenToken
   if (showCartDrawer.value) {
     sheetVisible.value = true
     return
   }
   showCartDrawer.value = true
-  requestAnimationFrame(() => requestAnimationFrame(() => { sheetVisible.value = true }))
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (token === sheetOpenToken) sheetVisible.value = true
+  }))
 }
 const closeCartSheet = () => {
+  // P0-4：关闭即作废尚未执行的入场 RAF 回调，避免面板在关闭动画后又被旧回调点亮。
+  sheetOpenToken++
   sheetVisible.value = false
   clearTimeout(sheetTimer)
   sheetTimer = setTimeout(() => { showCartDrawer.value = false }, 200)
@@ -905,10 +916,12 @@ const dishItems = (dish) => cart.items.filter(i => i.dishId === dish.id)
 const dishQty = (dish) => dishItems(dish).reduce((sum, i) => sum + i.quantity, 0)
 
 /**
- * 卡片步进操作的目标 SKU：取该菜品最近一次加入的条目。
- * 单规格菜品只有一个 SKU；多规格时按“后加入的先减”处理，不猜测用户意图。
+ * 卡片步进操作的目标 SKU：取该菜品最近新增的 SKU 条目（购物车数组末尾）。
+ * 单规格菜品只有一个 SKU；多规格时按“后新增的先减”处理，不猜测用户意图。
+ * 注意（B1 P0-4 文案准确化）：已有 SKU 再次加购只累加数量、不会移到数组末尾，
+ * 所以目标不一定是用户最后一次点的规格，而是最近一次新增进来的 SKU 条目。
  * 行为定义（P2-1，B1 P0-3 明确）：卡片显示该菜品全部规格的总件数，
- * 减号只减少最近加入的那个 SKU；购物车 Sheet 里各规格始终独立成行、
+ * 减号只减少最近新增的那个 SKU；购物车 Sheet 里各规格始终独立成行、
  * 金额各自正确。减号按钮的 title 会注明当前减的是哪个规格。
  */
 const primarySkuId = (dish) => {
@@ -1030,6 +1043,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   document.body.style.overflow = ''
   clearTimeout(sheetTimer)
+  sheetOpenToken++
 })
 
 /** 查询本桌当前未结算订单（扫码刷新后展示已下单菜品） */
@@ -1556,6 +1570,13 @@ const submitOrder = async () => {
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
+}
+/** 本桌订单长菜名最多两行（B1 P0-4，不依赖 Tailwind line-clamp 插件） */
+.qg-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .qg-detail-hero-copy {
   position: absolute;

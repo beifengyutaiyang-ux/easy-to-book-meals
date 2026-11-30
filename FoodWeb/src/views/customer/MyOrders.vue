@@ -26,7 +26,7 @@
 
       <div v-else-if="orders.length === 0" class="card bg-base-100 shadow-sm">
         <div class="card-body items-center py-20 text-center">
-          <span class="text-5xl mb-3">📭</span>
+          <div class="qg-empty-mark mb-3">单</div>
           <p class="text-base-content/50">暂无订单</p>
           <router-link to="/" class="btn btn-primary btn-sm mt-3">去点餐</router-link>
         </div>
@@ -43,7 +43,7 @@
                 <span v-if="order.tableNumber" class="badge badge-ghost badge-sm">{{ order.tableNumber }}号桌</span>
                 <span v-if="order.contactPhone" class="badge badge-outline badge-sm font-mono">{{ order.contactPhone }}</span>
               </div>
-              <span :class="['badge badge-sm', statusBadge(order.status)]">{{ statusText(order.status) }}</span>
+              <span :class="['badge badge-sm shrink-0', customerStatusBadge(order.status)]">{{ customerStatusText(order.status) }}</span>
             </div>
 
             <!-- 菜品摘要 -->
@@ -62,11 +62,32 @@
                   </div>
                   <div class="text-xs text-base-content/50">{{ specNamesText(item.specNames) || '标准' }} · ¥{{ item.dealPrice }}</div>
                 </div>
-                <!-- <span v-if="item.status !== 1"
-                      :class="['badge badge-xs sm:badge-sm shrink-0', item.served === 1 ? 'badge-success' : 'badge-ghost']">
+                <!-- 单品出餐状态（Q7，B1 P0-4 恢复）：只用 /order/my 返回的真实 OrderItem.served，不编造、不推断；已退菜不显示 -->
+                <span v-if="item.status !== 1"
+                      :class="['badge badge-xs sm:badge-sm shrink-0', item.served === 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-100 text-stone-500']">
                   {{ item.served === 1 ? '已出餐' : '未出餐' }}
-                </span> -->
+                </span>
                 <div class="text-sm text-base-content/60">×{{ item.quantity }}</div>
+              </div>
+            </div>
+
+            <!-- 订单时间线（Q1，B1 P0-4）：只用真实时间戳与真实单品证据推导，见 timelines 计算逻辑 -->
+            <div class="pt-3 mt-1 border-t border-base-200">
+              <div class="qg-timeline">
+                <div v-for="(node, i) in timelines.get(order.id)" :key="node.key" class="qg-tl-row">
+                  <div class="qg-tl-rail">
+                    <span :class="['qg-tl-dot', 'qg-tl-' + node.state]">{{ node.state === 'done' ? '✓' : (node.state === 'current' ? i + 1 : '') }}</span>
+                    <span v-if="i < timelines.get(order.id).length - 1" class="qg-tl-line"></span>
+                  </div>
+                  <div class="qg-tl-body">
+                    <span class="text-sm font-medium">{{ node.label }}</span>
+                    <span v-if="node.state === 'done' && node.time" class="text-xs text-base-content/50">{{ formatTime(node.time) }}</span>
+                    <span v-else-if="node.state === 'done'" class="text-xs text-base-content/50">已完成</span>
+                    <span v-else-if="node.state === 'current'" class="text-xs text-base-content/50">{{ node.time ? formatTime(node.time) + ' · 进行中' : '进行中' }}</span>
+                    <span v-else-if="node.state === 'skipped'" class="text-xs text-base-content/40">未记录</span>
+                    <span v-else-if="node.state === 'cancelled'" class="text-xs text-base-content/50">{{ node.reason || '订单已取消' }}</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -173,7 +194,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { httpGet, httpPost, isSuccess, parsePage } from '@/utils/fetch'
 import toast from '@/utils/toast'
 import AppHeader from '@/components/common/AppHeader.vue'
@@ -182,14 +203,67 @@ import AddItemsDialog from '@/components/order/AddItemsDialog.vue'
 import { useAddItems } from '@/composables/useAddItems'
 import { useConfirm } from '@/composables/useConfirm'
 import { formatSpecNames as specNamesText } from '@/utils/format'
-import {
-  orderStatusText as statusText,
-  orderStatusBadge as statusBadge,
-  orderTypeText,
-  orderTypeBadge
-} from '@/utils/order'
+import { orderTypeText, orderTypeBadge } from '@/utils/order'
 
 const { confirm } = useConfirm()
+
+/**
+ * 顾客端独立状态徽章映射（Q8，B1 P0-4）
+ * 与 A2 低饱和状态色语言一致，顾客端自维护；绝不改 utils/order.js 共用映射。
+ * 待接单 amber / 已接单 sky / 制作中 orange / 已出餐 emerald / 已完成 stone / 已取消 stone。
+ */
+const CUSTOMER_STATUS_TEXT = { 0: '待接单', 1: '已接单', 2: '制作中', 3: '已出餐', 4: '已完成', 5: '已取消' }
+const CUSTOMER_STATUS_BADGE = {
+  0: 'bg-amber-100 text-amber-800',
+  1: 'bg-sky-100 text-sky-800',
+  2: 'bg-orange-100 text-orange-800',
+  3: 'bg-emerald-100 text-emerald-800',
+  4: 'bg-stone-100 text-stone-700',
+  5: 'bg-stone-200 text-stone-500'
+}
+const customerStatusText = (status) => CUSTOMER_STATUS_TEXT[status] ?? '未知'
+const customerStatusBadge = (status) => CUSTOMER_STATUS_BADGE[status] ?? 'bg-base-200 text-base-content/60'
+
+/**
+ * 订单时间线推导（Q1，B1 P0-4）
+ * 只用真实数据，绝不伪造时间、绝不用当前状态反推历史：
+ * - 已下单：createTime 真实存在即已完成；
+ * - 已接单：状态为 1 时为进行中（confirmTime 存在也显示时间）；状态已越过且 confirmTime
+ *   真实存在即已完成（后端在自动推进出餐时也会补全 confirmTime，但前端不依赖这一点：
+ *   状态已越过却无 confirmTime 时记为“未记录”）；
+ * - 制作中：无订单级时间戳；只有单品 preparingTime（店员点“开始制作”时写）才是真实证据，
+ *   有任一正常明细带 preparingTime 即已完成并显示最早时间；状态为 2 时为进行中；
+ *   状态已越过且无证据时记为“未记录”，绝不标成已完成；
+ * - 已出餐：无独立时间戳；状态 3 为进行中，状态 4（已完成只能从已出餐流转）为已完成；
+ * - 已完成：completeTime 真实存在即已完成；
+ * - 已取消：独立分支，只展示已下单（+有 confirmTime 时的已接单）和取消原因，不展示其余节点。
+ * 节点 state：done（已完成）/ current（进行中）/ skipped（跳过或未记录）/ upcoming（未开始）/ cancelled（已取消）。
+ */
+const cookingEvidenceTime = (order) => {
+  const times = (order.items || [])
+    .filter(i => i.status !== 1 && i.preparingTime)
+    .map(i => Number(i.preparingTime))
+  return times.length ? Math.min(...times) : null
+}
+const timelineNodes = (order) => {
+  const s = order.status
+  if (s === 5) {
+    const nodes = [{ key: 'created', label: '已下单', state: order.createTime ? 'done' : 'upcoming', time: order.createTime || null }]
+    if (order.confirmTime) nodes.push({ key: 'confirmed', label: '已接单', state: 'done', time: order.confirmTime })
+    nodes.push({ key: 'cancelled', label: '已取消', state: 'cancelled', time: null, reason: order.cancelReason || '' })
+    return nodes
+  }
+  const cookTime = cookingEvidenceTime(order)
+  return [
+    { key: 'created', label: '已下单', state: order.createTime ? 'done' : 'upcoming', time: order.createTime || null },
+    { key: 'confirmed', label: '已接单', state: s === 1 ? 'current' : (order.confirmTime ? 'done' : (s > 1 ? 'skipped' : 'upcoming')), time: order.confirmTime || null },
+    { key: 'cooking', label: '制作中', state: s === 2 ? 'current' : (cookTime ? 'done' : (s > 2 ? 'skipped' : 'upcoming')), time: cookTime },
+    { key: 'served', label: '已出餐', state: s === 4 ? 'done' : (s === 3 ? 'current' : 'upcoming'), time: null },
+    { key: 'completed', label: '已完成', state: s === 4 ? 'done' : 'upcoming', time: order.completeTime || null }
+  ]
+}
+/** 每单的时间线（随订单列表刷新重新计算） */
+const timelines = computed(() => new Map(orders.value.map(o => [o.id, timelineNodes(o)])))
 
 const loading = ref(false)
 const acting = ref(false)
@@ -379,3 +453,81 @@ const formatTime = (ts) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 </script>
+
+<style scoped>
+/** 空状态标记：暖色渐变圆块 + 文字，不用 emoji 占位 */
+.qg-empty-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #E8EDE4, #DCE4D4);
+  color: #53664B;
+}
+/** 订单时间线（苔庭）：已完成品牌色圆点 + 勾选；进行中深色圆点 + 序号；未开始/未记录灰色圆点；已取消石色圆点 */
+.qg-timeline {
+  display: flex;
+  flex-direction: column;
+}
+.qg-tl-row {
+  display: flex;
+  gap: 10px;
+}
+.qg-tl-row:last-child .qg-tl-body {
+  padding-bottom: 0;
+}
+.qg-tl-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 20px;
+  flex-shrink: 0;
+}
+.qg-tl-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.qg-tl-done {
+  background: #B69A70;
+  color: #252723;
+}
+.qg-tl-current {
+  background: #252723;
+  color: #FCFBF8;
+}
+.qg-tl-upcoming,
+.qg-tl-skipped {
+  background: #E7E2D8;
+  color: rgba(37, 39, 35, .55);
+}
+.qg-tl-cancelled {
+  background: #E7E2D8;
+  color: #78716C;
+}
+.qg-tl-line {
+  width: 2px;
+  flex: 1;
+  min-height: 12px;
+  background: #E7E2D8;
+}
+.qg-tl-body {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  min-width: 0;
+}
+</style>

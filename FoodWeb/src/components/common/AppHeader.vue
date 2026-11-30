@@ -28,15 +28,19 @@
       <template v-if="authStore.isLoggedIn">
         <NotificationBell />
         <template v-if="showQuickLinks">
-          <router-link to="/my/orders" class="btn btn-ghost btn-sm">我的订单</router-link>
-          <!-- 所有登录用户均可开店/管理自己创建的门店 -->
-          <router-link to="/my/stores" class="btn btn-ghost btn-sm">我的门店</router-link>
-          <!-- 有门店角色的用户显示管理入口 -->
-          <router-link
-            v-if="canManageStore"
-            to="/admin"
-            class="btn btn-primary btn-sm"
-          >门店管理</router-link>
+          <!-- 快捷入口仅桌面端展示（B1 P0-4）：390px 下三个按钮 + 操作区会把顶栏撑出视口横向溢出；
+               窄屏下这些入口仍在头像下拉菜单里，不丢失功能 -->
+          <div class="hidden lg:flex items-center gap-2">
+            <router-link to="/my/orders" class="btn btn-ghost btn-sm">我的订单</router-link>
+            <!-- 所有登录用户均可开店/管理自己创建的门店 -->
+            <router-link to="/my/stores" class="btn btn-ghost btn-sm">我的门店</router-link>
+            <!-- 有门店角色的用户显示管理入口 -->
+            <router-link
+              v-if="canManageStore"
+              to="/admin"
+              class="btn btn-primary btn-sm"
+            >门店管理</router-link>
+          </div>
         </template>
         <div class="dropdown dropdown-end">
           <div tabindex="0" role="button" class="btn btn-ghost btn-sm avatar">
