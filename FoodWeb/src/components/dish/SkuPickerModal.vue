@@ -5,12 +5,14 @@
     组件只负责「选什么、选多少」，具体加到哪里由父组件在 confirm 事件中决定
   -->
   <dialog class="modal" :class="{ 'modal-open': dish }">
-    <div class="modal-box" :class="boxClass">
+    <div class="modal-box" :class="boxClassResolved" ref="boxRef" @scroll="onBoxScroll">
       <template v-if="dish">
         <!-- 头部扩展区：顾客端可插入菜品图册 -->
         <slot name="header" />
-        <h3 class="font-bold text-lg">{{ dish.name }}</h3>
-        <p v-if="dish.description" class="text-sm text-base-content/60 mt-1 line-clamp-2">{{ dish.description }}</p>
+        <!-- 菜品详情区：顾客端详情页（简介/原料/过敏原/忌口），商家端不提供则不渲染 -->
+        <slot name="detail" />
+        <h3 v-if="variant !== 'customer'" class="font-bold text-lg">{{ dish.name }}</h3>
+        <p v-if="variant !== 'customer' && dish.description" class="text-sm text-base-content/60 mt-1 line-clamp-2">{{ dish.description }}</p>
 
         <div class="divider my-3 text-sm">选择规格</div>
 
@@ -30,8 +32,7 @@
               <button
                 v-for="val in (group.values || [])"
                 :key="val.id"
-                class="badge badge-lg cursor-pointer transition-all"
-                :class="selectedSpec[group.id] === val.id ? 'badge-primary' : 'badge-ghost border border-base-300'"
+                :class="specChipClass(group.id, val.id)"
                 @click="selectSpec(group.id, val.id)"
               >{{ val.name }}</button>
             </div>
@@ -39,7 +40,7 @@
 
           <!-- 无规格菜品：直接展示价格 -->
           <div v-if="displayGroups.length === 0 && matchedSku"
-               class="bg-base-200 rounded-xl px-4 py-3 flex items-center justify-between">
+               :class="variant === 'customer' ? 'qg-price-box' : 'bg-base-200 rounded-xl px-4 py-3 flex items-center justify-between'">
             <div class="text-sm text-base-content/60">
               <span v-if="matchedSku.stock === -1">库存充足</span>
               <span v-else>剩余 {{ matchedSku.stock }}</span>
@@ -50,7 +51,7 @@
 
         <!-- 底部：价格 + 数量 + 确认 -->
         <div v-if="!loading && (displayGroups.length > 0 || skus.length > 0)" class="mt-4">
-          <div v-if="matchedSku" class="flex items-center justify-between bg-base-200 rounded-xl px-4 py-3 mb-3">
+          <div v-if="matchedSku" :class="variant === 'customer' ? 'qg-price-box mb-3' : 'flex items-center justify-between bg-base-200 rounded-xl px-4 py-3 mb-3'">
             <div class="min-w-0">
               <div class="text-sm text-base-content/60">
                 <span v-if="matchedSku.stock === -1">库存充足</span>
@@ -67,9 +68,9 @@
               </div>
             </div>
             <div class="flex items-center gap-2">
-              <button class="btn btn-sm btn-circle" :disabled="quantity <= 1" @click="quantity--">−</button>
-              <span class="w-6 text-center font-medium">{{ quantity }}</span>
-              <button class="btn btn-sm btn-circle" :disabled="quantity >= 99" @click="quantity++">+</button>
+              <button :class="variant === 'customer' ? 'qg-step-btn' : 'btn btn-sm btn-circle'" :disabled="quantity <= 1" @click="quantity--">−</button>
+              <span :class="variant === 'customer' ? 'qg-qty-num' : 'w-6 text-center font-medium'">{{ quantity }}</span>
+              <button :class="variant === 'customer' ? 'qg-step-btn' : 'btn btn-sm btn-circle'" :disabled="quantity >= 99" @click="quantity++">+</button>
             </div>
           </div>
           <div v-else-if="displayGroups.length > 0" class="text-center text-sm text-base-content/40 py-3 mb-3">
@@ -93,10 +94,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { httpGet, isSuccess } from '@/utils/fetch'
 import toast from '@/utils/toast'
 import { formatSpecNames } from '@/utils/format'
+import { parseSpecs, hasEffectiveSpecs, deriveDisplayGroups } from '@/utils/specGroups'
 
 const props = defineProps({
   /** 当前选择的菜品（null 表示弹窗关闭），需包含 id / name / description */
@@ -104,7 +106,13 @@ const props = defineProps({
   /** 确认按钮文案（协助下单为「加入已选菜品」，加菜为「加入加菜清单」，顾客端为「加入购物车」） */
   confirmText: { type: String, default: '加入' },
   /** 弹窗宽度类（顾客端菜品详情更宽，可放图册） */
-  boxClass: { type: String, default: 'max-w-md' }
+  boxClass: { type: String, default: 'max-w-md' },
+  /**
+   * 视觉变体：'default' 为商家端原样（协助下单/加菜共用）；
+   * 'customer' 为顾客端苔庭详情（全屏详情 + 视差主图 + 44px 规格胶囊/步进）。
+   * 只改外观与详情展示，不改规格匹配、库存、折扣、数量 1–99 的业务规则。
+   */
+  variant: { type: String, default: 'default' }
 })
 
 const emit = defineEmits(['close', 'confirm', 'loaded'])
@@ -115,6 +123,47 @@ const specGroups = ref([])
 /** { groupId: specValueId } */
 const selectedSpec = ref({})
 const quantity = ref(1)
+
+/** 弹窗滚动容器（顾客端视差主图以它为滚动容器） */
+const boxRef = ref(null)
+let parallaxRaf = 0
+
+/** 顾客端弹窗盒子：手机全屏详情、桌面居中卡片（苔庭） */
+const boxClassResolved = computed(() => (props.variant === 'customer' ? 'qg-detail-box' : props.boxClass))
+
+/** 规格胶囊样式：顾客端 44px 胶囊（选中品牌底 + 深色字 + 加粗），商家端保持原样 */
+const specChipClass = (groupId, valueId) => {
+  const selected = selectedSpec.value[groupId] === valueId
+  if (props.variant === 'customer') {
+    return ['qg-spec-chip', selected ? 'qg-spec-chip-active' : '']
+  }
+  return ['badge', 'badge-lg', 'cursor-pointer', 'transition-all', selected ? 'badge-primary' : 'badge-ghost border border-base-300']
+}
+
+/**
+ * 顾客端视差：弹窗盒子滚动时，主图按 scrollTop × 0.42 位移（最大 190px，
+ * 与 2.2 原型一致：图高 148%、顶部 -24%，只位移、不拉伸）。
+ * 位移量经 CSS 变量 --qg-parallax-y 传给 header 插槽里的主图。
+ */
+const onBoxScroll = () => {
+  if (props.variant !== 'customer' || !boxRef.value) return
+  if (parallaxRaf) cancelAnimationFrame(parallaxRaf)
+  parallaxRaf = requestAnimationFrame(() => {
+    const y = boxRef.value ? boxRef.value.scrollTop : 0
+    const shift = Math.max(0, Math.min(190, y * 0.42))
+    boxRef.value?.style.setProperty('--qg-parallax-y', shift + 'px')
+    parallaxRaf = 0
+  })
+}
+
+/** 打开/切换菜品时回到顶部并复位视差 */
+const resetParallax = () => {
+  if (parallaxRaf) { cancelAnimationFrame(parallaxRaf); parallaxRaf = 0 }
+  if (boxRef.value) {
+    boxRef.value.scrollTop = 0
+    boxRef.value.style.setProperty('--qg-parallax-y', '0px')
+  }
+}
 
 /**
  * 监听「菜品ID」变化：打开时加载规格与 SKU，并重置选择
@@ -156,41 +205,15 @@ watch(() => props.dish?.id, async (dishId) => {
   } finally {
     loading.value = false
   }
+  // 新菜品打开时回到顶部并复位视差（盒子挂载后执行）
+  nextTick(resetParallax)
 })
 
-/** 解析 SKU 的 specs（规格值 id 的 JSON 数组），失败按无规格处理 */
-const parseSpecs = (sku) => {
-  try {
-    const v = JSON.parse(sku?.specs || '[]')
-    return Array.isArray(v) ? v : []
-  } catch {
-    return []
-  }
-}
-
-/**
- * 第八阶段补充修复（D-01）：按「可售（ENABLE）SKU 集合」推导实际展示的规格组。
- * 此前直接采用详情接口的 specGroups：规格被全部移除后，旧规格组行残留、
- * 规格 SKU 已锁定，只剩默认 SKU 可售，但弹窗仍要求选规格且永远匹配不上。
- * 现在：没有可售规格 SKU 时返回空（按无规格售卖默认 SKU）；
- * 有可售规格 SKU 时，只保留真正出现在其 specs 中的规格组与规格值。
- * 注意 skus 已在加载时过滤为 status===1，LOCK 的 SKU 永远不会被回退使用。
- */
-const deriveDisplayGroups = (skuList, groups) => {
-  const specSkus = skuList.filter(s => parseSpecs(s).length > 0)
-  if (specSkus.length === 0) return []
-  const usedIds = new Set()
-  specSkus.forEach(s => parseSpecs(s).forEach(id => usedIds.add(id)))
-  return (groups || [])
-    .map(g => ({ ...g, values: (g.values || []).filter(v => usedIds.has(v.id)) }))
-    .filter(g => g.values.length > 0)
-}
-
-/** 实际展示的规格组（决定弹窗是规格模式还是无规格模式） */
+/** 实际展示的规格组（决定弹窗是规格模式还是无规格模式；空名规格组已过滤，见 @/utils/specGroups） */
 const displayGroups = computed(() => deriveDisplayGroups(skus.value, specGroups.value))
 
-/** 可售的默认 SKU（specs 为空）；仅在无规格售卖形态下存在 */
-const defaultSku = computed(() => skus.value.find(s => parseSpecs(s).length === 0) || null)
+/** 可售的默认 SKU：无有效规格的 SKU（specs 为空，或只含空名规格组）；仅在无规格售卖形态下存在 */
+const defaultSku = computed(() => skus.value.find(s => !hasEffectiveSpecs(s, specGroups.value)) || null)
 
 /** 当前选中的规格组合匹配到的 SKU（无规格菜品取默认 SKU） */
 const matchedSku = computed(() => {
@@ -244,5 +267,88 @@ const handleConfirm = () => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* ---------- 顾客端苔庭详情变体（variant="customer"；商家端不受影响） ---------- */
+/* 详情弹窗盒子：手机全屏、桌面居中卡片；本身就是滚动容器（视差以它为准） */
+.qg-detail-box {
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 1.5rem;
+  border-radius: 0;
+  background: #FCFBF8;
+  border: 1px solid #E7E2D8;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (min-width: 700px) {
+  .qg-detail-box {
+    width: min(680px, calc(100vw - 32px));
+    max-width: 680px;
+    height: auto;
+    max-height: min(92dvh, 920px);
+    border-radius: 20px;
+  }
+}
+/* 规格胶囊：至少 44px 高；选中态品牌底 + 深色字 + 加粗 */
+.qg-spec-chip {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  border: 1px solid #E7E2D8;
+  background: #FCFBF8;
+  color: #252723;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.qg-spec-chip-active {
+  background: #B69A70;
+  border-color: #B69A70;
+  color: #252723;
+  font-weight: 700;
+}
+/* 数量步进：44px 圆形，苔绿浅底，按压轻微缩放 */
+.qg-step-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border: 1px solid #dce2d6;
+  border-radius: 9999px;
+  background: #eef1e9;
+  color: #252723;
+  font-size: 20px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform .16s, background .2s;
+}
+.qg-step-btn:active { transform: scale(.88); }
+.qg-step-btn:disabled { opacity: .4; cursor: not-allowed; }
+/* 数量数字区：最小宽 28px */
+.qg-qty-num {
+  min-width: 28px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  color: #252723;
+}
+/* 价格区：暖白底、品牌价格色、折扣原价删除线（由模板内 text-primary / line-through 承接颜色） */
+.qg-price-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #F6F4EF;
+  border: 1px solid #E7E2D8;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qg-step-btn, .qg-spec-chip { transition: none !important; }
 }
 </style>

@@ -357,10 +357,11 @@
       </div>
     </div>
 
-    <!-- 菜品详情弹窗（SKU 选择复用 SkuPickerModal，图册通过 header 插槽插入） -->
+    <!-- 菜品详情弹窗（苔庭：视差大图 + 简介/原料/过敏原/忌口 + 规格选择，只留一个“加入购物车”按钮） -->
     <SkuPickerModal
       :dish="detailDish"
       box-class="max-w-lg"
+      variant="customer"
       confirm-text="加入购物车"
       @close="closeDishDetail"
       @confirm="handleSkuConfirm"
@@ -368,24 +369,53 @@
     >
       <template #header>
         <template v-if="detailDish">
-          <!-- 主图 + 缩略图画廊 -->
-          <figure class="h-44 rounded-xl bg-base-200 overflow-hidden mb-2">
-            <img v-if="mainImage" :src="mainImage" :alt="detailDish.name" class="w-full h-full object-cover" />
-            <div v-else class="w-full h-full flex items-center justify-center bg-gradient-to-br from-base-300 to-base-200">
-              <span class="text-sm font-medium text-base-content/50">{{ detailDish.name }} · 暂无图片</span>
+          <!-- 视差主图（2.2 原型：图高 148%、顶部 -24%，位移 scrollTop × 0.42、最大 190px，只位移不拉伸） -->
+          <figure class="qg-detail-hero">
+            <div class="qg-detail-parallax">
+              <img v-if="mainImage" :src="mainImage" :alt="detailDish.name" />
+              <div v-else class="qg-detail-hero-fallback">{{ detailDish.name }} · 暂无图片</div>
             </div>
+            <button class="qg-detail-close" @click="closeDishDetail" aria-label="关闭详情">×</button>
+            <figcaption class="qg-detail-hero-copy">
+              <span class="qg-detail-tag">FROM OUR KITCHEN</span>
+              <h2>{{ detailDish.name }}</h2>
+              <p>当季食材 · 用心烹制</p>
+            </figcaption>
           </figure>
-          <div v-if="dishGallery.length > 1" class="flex gap-2 mb-3 overflow-x-auto pb-1">
+          <div v-if="dishGallery.length > 1" class="qg-detail-thumbs">
             <button
               v-for="(img, idx) in dishGallery"
               :key="idx"
-              class="flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all"
-              :class="mainImage === img ? 'border-primary' : 'border-base-300 hover:border-primary/50'"
+              class="qg-detail-thumb"
+              :class="mainImage === img ? 'qg-detail-thumb-active' : ''"
               @click="mainImage = img"
             >
-              <img :src="img" :alt="`${detailDish.name} ${idx + 1}`" class="w-full h-full object-cover" />
+              <img :src="img" :alt="`${detailDish.name} ${idx + 1}`" />
             </button>
           </div>
+        </template>
+      </template>
+      <template #detail>
+        <template v-if="detailDish">
+          <!-- 简介：以后端 description 为准；后端无原料/过敏原/忌口字段，不编造具体数据 -->
+          <p class="qg-detail-intro">{{ detailDish.description || '店家暂未填写菜品简介' }}</p>
+          <div v-if="detailIngredients.length" class="qg-detail-section">
+            <h3>主要原料</h3>
+            <div class="qg-ingredient-list">
+              <span v-for="(ing, idx) in detailIngredients" :key="idx" class="qg-ingredient">{{ ing }}</span>
+            </div>
+          </div>
+          <div class="qg-detail-section qg-notice-grid">
+            <div class="qg-notice">
+              <strong>过敏原提示</strong>
+              <p>{{ detailAllergen }}</p>
+            </div>
+            <div class="qg-notice">
+              <strong>忌口与饮食提醒</strong>
+              <p>{{ detailDiet }}</p>
+            </div>
+          </div>
+          <p class="qg-detail-footnote">温馨提示：以上信息以门店实际配方为准；如有严重过敏，请下单前与店员确认。</p>
         </template>
       </template>
     </SkuPickerModal>
@@ -479,6 +509,7 @@ import { useCartStore } from '@/stores/cart'
 import toast from '@/utils/toast'
 import { orderStatusText as guestStatusText } from '@/utils/order'
 import SkuPickerModal from '@/components/dish/SkuPickerModal.vue'
+import { hasEffectiveSpecs } from '@/utils/specGroups'
 
 const route = useRoute()
 const router = useRouter()
@@ -518,6 +549,26 @@ const headerImage = computed(() => {
   const withImage = dishes.value.find(d => d.topImage)
   if (withImage) return withImage.topImage
   return store.value?.logoUrl || ''
+})
+
+/**
+ * 菜品详情数据（P0-2）：后端菜品只有 description，没有原料/过敏原/忌口字段。
+ * 简介取 description；原料仅当后端返回 ingredients 字段时展示；
+ * 过敏原与忌口无结构化数据时只给通用提醒，不编造具体过敏原（食品安全原因）。
+ */
+const detailIngredients = computed(() => {
+  const raw = detailDish.value?.ingredients
+  if (Array.isArray(raw)) return raw.map(String).map(s => s.trim()).filter(Boolean)
+  if (typeof raw === 'string') return raw.split(/[、,，]/).map(s => s.trim()).filter(Boolean)
+  return []
+})
+const detailAllergen = computed(() => {
+  const v = String(detailDish.value?.allergen ?? '').trim()
+  return v || '本菜品未登记过敏原信息；原料与过敏原以门店实际配方为准，如有过敏请下单前联系店员确认。'
+})
+const detailDiet = computed(() => {
+  const v = String(detailDish.value?.dietaryNote ?? detailDish.value?.dietNote ?? '').trim()
+  return v || '如有忌口或特殊饮食需求，请下单前联系店员确认。'
 })
 const showCheckout = ref(false)
 const showCartDrawer = ref(false)
@@ -751,7 +802,9 @@ const onUserScrollDuringLock = () => {
  * 滚动完成检测（P1-1）：逐帧检查目标分区是否到达落点且滚动位置连续两帧稳定，
  * 满足才解除锁定。平滑滚动耗时不固定（远距离跳转可能超过 850ms），不用固定时长判定。
  * 落点：目标分区顶部到达视口顶部附近（scrollIntoView block:start，实测约 76px）；
- * 若页面已到底无法再滚，也视为到达。
+ * “已到底”只在目标分区本身已到页面底部、页面滚到底也够不着落点时才算到达——
+ * 否则在页面底部点第一个分类时 atBottom 一开始就是 true，会提前解锁、让观察器
+ * 在页面还没滚到目标分类时重新接管（P0-1 代码复核 P1）。
  */
 const watchScrollEnd = (targetEl) => {
   let stableFrames = 0
@@ -759,7 +812,12 @@ const watchScrollEnd = (targetEl) => {
   const tick = () => {
     const y = window.scrollY
     const top = targetEl.getBoundingClientRect().top
-    const atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 2
+    const maxY = document.documentElement.scrollHeight - window.innerHeight
+    // 目标分区顶部绝对位置；落点要求 scrollY ∈ [absTop-140, absTop+4]。
+    // 页面最多只能滚到 maxY：若 maxY 够不着落点下限，说明目标分区已贴页面底部、
+    // 无法继续向上对齐，此时滚到底即视为到达；否则 atBottom 不能单独算到达。
+    const reachable = maxY >= top + y - 140 - 2
+    const atBottom = !reachable && y >= maxY - 2
     const arrived = (top >= -4 && top <= 140) || atBottom
     if (arrived && Math.abs(y - lastY) < 1) {
       stableFrames++
@@ -859,20 +917,12 @@ const dishDetailCache = new Map()
 /** 正在解析菜品规格的菜品 id（“+”加载中禁用，避免重复请求） */
 const addingDishId = ref(null)
 
-/** 解析 SKU 的 specs（规格值 id 的 JSON 数组），失败按无规格处理 */
-const parseSpecs = (sku) => {
-  try {
-    const v = JSON.parse(sku?.specs || '[]')
-    return Array.isArray(v) ? v : []
-  } catch {
-    return []
-  }
-}
-
 /**
  * 卡片“+”：无规格菜品直接加默认 SKU；有规格菜品打开详情弹窗选规格。
  * 与 SkuPickerModal 的 D-01 规则一致：只看 status===1 的可售 SKU，
- * 有可售规格 SKU 即为有规格，否则按无规格售卖默认 SKU。
+ * 有可售有效规格 SKU 即为有规格，否则按无规格售卖默认 SKU。
+ * 空名规格组（组名与选项值均为空，如 102 店菜 252/253 的 "[202]"/"[203]"）
+ * 不算有效规格：入口与弹窗共用同一判断，不会再弹出无名金色圆点。
  */
 const handleAddClick = async (dish) => {
   if (dishSoldOut(dish) || addingDishId.value) return
@@ -896,12 +946,13 @@ const handleAddClick = async (dish) => {
     return
   }
   const skus = (detail.skuList || []).filter(s => s.status === 1)
-  const specSkus = skus.filter(s => parseSpecs(s).length > 0)
+  const groups = detail.specGroups || []
+  const specSkus = skus.filter(s => hasEffectiveSpecs(s, groups))
   if (specSkus.length > 0) {
     openDishDetail(dish)
     return
   }
-  const def = skus.find(s => parseSpecs(s).length === 0)
+  const def = skus.find(s => !hasEffectiveSpecs(s, groups))
   if (!def) {
     openDishDetail(dish)
     return
@@ -1412,7 +1463,161 @@ const submitOrder = async () => {
 }
 .qg-step-btn:active { transform: scale(.88); }
 
+/* ---------- 菜品详情：视差大图 + 简介/原料/过敏原/忌口（2.2 原型） ---------- */
+/* 主图区：负边距顶满弹窗盒子（盒子 padding 1.5rem）；桌面圆角与盒子一致 */
+.qg-detail-hero {
+  position: relative;
+  height: min(62vh, 480px);
+  min-height: 330px;
+  margin: -1.5rem -1.5rem 0;
+  overflow: hidden;
+  background: #dfe4d8;
+}
+@media (min-width: 700px) {
+  .qg-detail-hero { border-radius: 20px 20px 0 0; }
+}
+.qg-detail-parallax {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #dfe4d8;
+}
+.qg-detail-parallax img {
+  position: absolute;
+  left: 0;
+  top: -24%;
+  display: block;
+  width: 100%;
+  height: 148%;
+  object-fit: cover;
+  object-position: center 52%;
+  transform: translate3d(0, var(--qg-parallax-y, 0px), 0) scale(1.04);
+  will-change: transform;
+}
+.qg-detail-parallax:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #17201508 35%, #17201522 100%);
+}
+.qg-detail-hero:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #1c241b08 45%, #1820169c 100%);
+  pointer-events: none;
+}
+.qg-detail-hero-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #e9deca, #b8aa8f);
+  color: #252723;
+  font-size: 14px;
+  font-weight: 500;
+}
+.qg-detail-close {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  right: 14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid #E7E2D8;
+  background: #fcfbf8e8;
+  color: #252723;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.qg-detail-hero-copy {
+  position: absolute;
+  z-index: 2;
+  left: clamp(22px, 6vw, 72px);
+  right: 22px;
+  bottom: 34px;
+  color: #fff;
+}
+.qg-detail-hero-copy .qg-detail-tag {
+  display: inline-block;
+  border: 1px solid #ffffff88;
+  border-radius: 30px;
+  padding: 7px 11px;
+  font-size: 10px;
+  letter-spacing: .12em;
+  background: #26332444;
+}
+.qg-detail-hero-copy h2 {
+  font: 500 clamp(32px, 7vw, 54px) "Songti SC", serif;
+  margin: 14px 0 8px;
+}
+.qg-detail-hero-copy p { font-size: 12px; opacity: .86; margin: 0; }
+/* 缩略图 */
+.qg-detail-thumbs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 4px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.qg-detail-thumb {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #E7E2D8;
+  padding: 0;
+  cursor: pointer;
+  background: #F6F4EF;
+  transition: border-color .2s;
+}
+.qg-detail-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qg-detail-thumb-active { border-color: #B69A70; }
+/* 简介：宋体，正文感 */
+.qg-detail-intro {
+  font: 500 18px/1.9 "Songti SC", serif;
+  color: #45483e;
+  margin: 26px 0;
+}
+.qg-detail-section { margin: 24px 0; }
+.qg-detail-section h3 {
+  font: 500 20px "Songti SC", serif;
+  margin: 0 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #252723;
+}
+.qg-detail-section h3:before { content: ""; width: 18px; height: 1px; background: #718568; }
+.qg-ingredient-list { display: flex; gap: 8px; flex-wrap: wrap; }
+.qg-ingredient {
+  background: #e9ede4;
+  border: 1px solid #dce3d5;
+  color: #596650;
+  padding: 8px 12px;
+  border-radius: 30px;
+  font-size: 11px;
+}
+.qg-notice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 650px) {
+  .qg-notice-grid { grid-template-columns: 1fr; }
+}
+.qg-notice {
+  padding: 15px;
+  border: 1px solid #e6d9c9;
+  border-radius: 13px;
+  background: #f4eee5;
+}
+.qg-notice strong { display: block; font-size: 12px; color: #805d3d; margin-bottom: 6px; }
+.qg-notice p { font-size: 11px; line-height: 1.7; color: #776b5d; margin: 0; }
+.qg-detail-footnote { font-size: 10px; line-height: 1.7; color: #898477; margin-top: 18px; }
+
 @media (prefers-reduced-motion: reduce) {
   .qg-indicator, .qg-step-btn { transition: none !important; }
+  .qg-detail-parallax img { transform: scale(1.04) !important; }
 }
 </style>
