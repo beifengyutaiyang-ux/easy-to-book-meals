@@ -225,7 +225,8 @@ const addToList = (key) => {
     return
   }
   if (value.length > LIMITS.MAX_ITEM_LENGTH) {
-    errors.value = { ...errors.value, [key]: `${label}单条最多 ${LIMITS.MAX_ITEM_LENGTH} 字，请缩短后添加` }
+    // 与后端 validateDishInfo 的提示文案一致：该条草稿若加入即为第 N 条（B2 阶段三顺手统一，阶段二遗留非阻塞项）
+    errors.value = { ...errors.value, [key]: `${label}第 ${model.value.length + 1} 条超过 ${LIMITS.MAX_ITEM_LENGTH} 字` }
     return
   }
   const list = model.value

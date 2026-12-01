@@ -401,25 +401,36 @@
       </template>
       <template #detail>
         <template v-if="detailDish">
-          <!-- 简介：以后端 description 为准；后端无原料/过敏原/忌口字段，不编造具体数据 -->
+          <!-- 简介：以后端 description 为准 -->
           <p class="qg-detail-intro">{{ detailDish.description || '店家暂未填写菜品简介' }}</p>
+          <!-- 原料：为空时隐藏 -->
           <div v-if="detailIngredients.length" class="qg-detail-section">
             <h3>主要原料</h3>
             <div class="qg-ingredient-list">
               <span v-for="(ing, idx) in detailIngredients" :key="idx" class="qg-ingredient">{{ ing }}</span>
             </div>
           </div>
-          <div class="qg-detail-section qg-notice-grid">
-            <div class="qg-notice">
-              <strong>过敏原提示</strong>
-              <p>{{ detailAllergen }}</p>
+          <!-- 过敏原：常驻；有数据展示商家填的真实内容，空时保留“未提供”提示，绝不写“无过敏原” -->
+          <div class="qg-detail-section">
+            <h3>过敏原提示</h3>
+            <div v-if="detailAllergens.length" class="qg-ingredient-list">
+              <span v-for="(item, idx) in detailAllergens" :key="idx" class="qg-ingredient qg-allergen">{{ item }}</span>
             </div>
-            <div class="qg-notice">
-              <strong>忌口与饮食提醒</strong>
-              <p>{{ detailDiet }}</p>
+            <p v-else class="qg-detail-empty">商家暂未提供过敏原信息</p>
+          </div>
+          <!-- 忌口提醒：为空时隐藏 -->
+          <div v-if="detailDietaryWarnings.length" class="qg-detail-section">
+            <h3>忌口提醒</h3>
+            <div class="qg-ingredient-list">
+              <span v-for="(item, idx) in detailDietaryWarnings" :key="idx" class="qg-ingredient">{{ item }}</span>
             </div>
           </div>
-          <p class="qg-detail-footnote">温馨提示：以上信息以门店实际配方为准；如有严重过敏，请下单前与店员确认。</p>
+          <!-- 饮食备注：为空时隐藏 -->
+          <div v-if="detailDietaryNote" class="qg-detail-section">
+            <h3>饮食备注</h3>
+            <p class="qg-detail-note">{{ detailDietaryNote }}</p>
+          </div>
+          <p class="qg-detail-footnote">过敏原信息以门店确认为准。如有食物过敏，请在下单前向商家确认。</p>
         </template>
       </template>
     </SkuPickerModal>
@@ -514,6 +525,7 @@ import toast from '@/utils/toast'
 import { orderStatusText as guestStatusText } from '@/utils/order'
 import SkuPickerModal from '@/components/dish/SkuPickerModal.vue'
 import { hasEffectiveSpecs } from '@/utils/specGroups'
+import { normalizeDishInfo } from '@/utils/dishInfo'
 
 const route = useRoute()
 const router = useRouter()
@@ -556,9 +568,11 @@ const headerImage = computed(() => {
 })
 
 /**
- * 菜品详情数据（P0-2）：后端菜品只有 description，没有原料/过敏原/忌口字段。
- * 简介取 description；原料仅当后端返回 ingredients 字段时展示；
- * 过敏原与忌口无结构化数据时只给通用提醒，不编造具体过敏原（食品安全原因）。
+ * 菜品详情数据（B2 阶段三）：后端 BaseFood 已有结构化字段
+ * ingredients / allergens / dietaryWarnings（List<String>）+ dietaryNote（String）。
+ * 简介取 description；原料、过敏原、忌口、备注均读商家填的真实内容，不编造。
+ * 空态规则：原料/忌口/备注为空时隐藏对应区块；过敏原为空时保留
+ * “商家暂未提供过敏原信息”提示，绝不能写成“无过敏原”。
  */
 const detailIngredients = computed(() => {
   const raw = detailDish.value?.ingredients
@@ -566,14 +580,14 @@ const detailIngredients = computed(() => {
   if (typeof raw === 'string') return raw.split(/[、,，]/).map(s => s.trim()).filter(Boolean)
   return []
 })
-const detailAllergen = computed(() => {
-  const v = String(detailDish.value?.allergen ?? '').trim()
-  return v || '本菜品未登记过敏原信息；原料与过敏原以门店实际配方为准，如有过敏请下单前联系店员确认。'
-})
-const detailDiet = computed(() => {
-  const v = String(detailDish.value?.dietaryNote ?? detailDish.value?.dietNote ?? '').trim()
-  return v || '如有忌口或特殊饮食需求，请下单前联系店员确认。'
-})
+/** 四字段归一化（复用商家录入共用逻辑：数组/JSON 文本/null 均按空处理） */
+const detailDishInfo = computed(() => normalizeDishInfo(detailDish.value ?? {}))
+/** 过敏原：读 allergens 数组（B1 读单数字符串 allergen 的旧逻辑已废弃） */
+const detailAllergens = computed(() => detailDishInfo.value.allergens)
+/** 忌口提醒：读 dietaryWarnings 数组（B1 未接） */
+const detailDietaryWarnings = computed(() => detailDishInfo.value.dietaryWarnings)
+/** 饮食备注：读 dietaryNote 字符串，空时隐藏 */
+const detailDietaryNote = computed(() => detailDishInfo.value.dietaryNote)
 const showCheckout = ref(false)
 const showCartDrawer = ref(false)
 /** 购物车 Sheet 进场动画状态（与 showCartDrawer 分开，入场先挂载再滑入） */
@@ -1647,18 +1661,26 @@ const submitOrder = async () => {
   border-radius: 30px;
   font-size: 11px;
 }
-.qg-notice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 650px) {
-  .qg-notice-grid { grid-template-columns: 1fr; }
-}
-.qg-notice {
-  padding: 15px;
-  border: 1px solid #e6d9c9;
-  border-radius: 13px;
+/** 过敏原 chip：暖褐底色，与原料 chip 区分，起提示作用 */
+.qg-allergen {
   background: #f4eee5;
+  border: 1px solid #e6d9c9;
+  color: #805d3d;
 }
-.qg-notice strong { display: block; font-size: 12px; color: #805d3d; margin-bottom: 6px; }
-.qg-notice p { font-size: 11px; line-height: 1.7; color: #776b5d; margin: 0; }
+/** 过敏原空态：只说“未提供”，绝不写成“无过敏原” */
+.qg-detail-empty {
+  font-size: 12px;
+  line-height: 1.8;
+  color: rgba(37, 39, 35, .55);
+  margin: 0;
+}
+/** 饮食备注正文 */
+.qg-detail-note {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #45483e;
+  margin: 0;
+}
 .qg-detail-footnote { font-size: 10px; line-height: 1.7; color: #898477; margin-top: 18px; }
 
 @media (prefers-reduced-motion: reduce) {
