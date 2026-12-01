@@ -177,7 +177,7 @@ public class BaseFood {
      */
     @JsonSetter("ingredients")
     public void setIngredientsFromJson(JsonNode node) {
-        setIngredients(DishInfoUtils.parseJsonNodeStringList(node));
+        setIngredients(DishInfoUtils.parseJsonNodeStringList(node, "原料"));
     }
 
     /** 供更新逻辑判断提交里是否带了该字段（raw 为 null 表示没带，保留库里原值）。 */
@@ -198,7 +198,7 @@ public class BaseFood {
 
     @JsonSetter("allergens")
     public void setAllergensFromJson(JsonNode node) {
-        setAllergens(DishInfoUtils.parseJsonNodeStringList(node));
+        setAllergens(DishInfoUtils.parseJsonNodeStringList(node, "过敏原"));
     }
 
     @JsonIgnore
@@ -218,7 +218,7 @@ public class BaseFood {
 
     @JsonSetter("dietaryWarnings")
     public void setDietaryWarningsFromJson(JsonNode node) {
-        setDietaryWarnings(DishInfoUtils.parseJsonNodeStringList(node));
+        setDietaryWarnings(DishInfoUtils.parseJsonNodeStringList(node, "忌口提醒"));
     }
 
     @JsonIgnore

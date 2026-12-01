@@ -6,8 +6,10 @@ import com.buguagaoshu.food.data.FileData;
 import com.buguagaoshu.food.data.FoodTag;
 import com.buguagaoshu.food.data.SpecGroup;
 import com.buguagaoshu.food.enums.PriceType;
+import com.buguagaoshu.food.utils.DishInfoListDeserializer;
 import com.buguagaoshu.food.valid.ListValue;
 import lombok.Data;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -78,18 +80,22 @@ public class CreateDishes {
 
     /**
      * B2 菜品信息结构化：原料列表。
-     * 后端统一清洗（trim、去空、去重、限数量与单项长度），见 DishInfoUtils。
+     * 后端统一清洗（trim、去空、去重）+ 统一校验（条数/单条字数超限拒绝），见 DishInfoUtils。
+     * 严格反序列化：数组元素必须为字符串，非字符串元素明确拒绝。
      */
+    @JsonDeserialize(using = DishInfoListDeserializer.class)
     private List<String> ingredients;
 
     /**
      * B2 菜品信息结构化：过敏原列表。
      */
+    @JsonDeserialize(using = DishInfoListDeserializer.class)
     private List<String> allergens;
 
     /**
      * B2 菜品信息结构化：忌口提醒列表。
      */
+    @JsonDeserialize(using = DishInfoListDeserializer.class)
     private List<String> dietaryWarnings;
 
     /**

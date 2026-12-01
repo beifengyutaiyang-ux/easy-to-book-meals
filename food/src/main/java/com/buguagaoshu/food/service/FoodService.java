@@ -12,6 +12,7 @@ import com.buguagaoshu.food.dto.CreateDishes;
 import com.buguagaoshu.food.exception.BusinessException;
 import com.buguagaoshu.food.repository.BaseFoodRepository;
 import com.buguagaoshu.food.repository.ProductSkuRepository;
+import com.buguagaoshu.food.utils.DishInfoUtils;
 import com.buguagaoshu.food.utils.JsonUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -68,6 +69,10 @@ public class FoodService {
         baseFood.setAllergens(createDishes.getAllergens());
         baseFood.setDietaryWarnings(createDishes.getDietaryWarnings());
         baseFood.setDietaryNote(createDishes.getDietaryNote());
+        // B2 阶段一修正轮：清洗后统一校验，超限明确拒绝（400），不静默截断；
+        // 与更新路径共用同一套校验（validateDishInfo）。
+        DishInfoUtils.validateDishInfo(baseFood.getIngredients(), baseFood.getAllergens(),
+                baseFood.getDietaryWarnings(), baseFood.getDietaryNote());
         baseFood.setStatus(createDishes.getStatus());
         baseFood.setAllSales(0L);
         baseFood.setMonthlySales(0L);
@@ -96,6 +101,12 @@ public class FoodService {
     public BaseFood updateFood(BaseFood updateData) {
         // 1. 查询数据库中的原始记录，确认菜品存在
         BaseFood existingFood = getFood(updateData.getId());
+
+        // B2 阶段一修正轮：先统一校验提交的 4 个字段（与新建路径共用同一套校验），
+        // 超限明确拒绝（400），不静默截断；未提供的字段解析为空/ null，校验直接通过。
+        // 校验放在任何复制之前，拒绝时原记录纹丝不动。
+        DishInfoUtils.validateDishInfo(updateData.getIngredients(), updateData.getAllergens(),
+                updateData.getDietaryWarnings(), updateData.getDietaryNote());
 
         // 2. 复制用户可修改的属性到原始对象上（在原有数据上修改，不删除重建）
         existingFood.setName(updateData.getName());
