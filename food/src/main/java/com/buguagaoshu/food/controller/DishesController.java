@@ -2,8 +2,10 @@ package com.buguagaoshu.food.controller;
 
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.buguagaoshu.food.data.BaseFood;
 import com.buguagaoshu.food.dto.CreateDishes;
 import com.buguagaoshu.food.dto.CreateDishesResult;
+import com.buguagaoshu.food.exception.BusinessException;
 import com.buguagaoshu.food.service.FoodService;
 import com.buguagaoshu.food.utils.StoreAuthHelper;
 import jakarta.validation.Valid;
@@ -88,14 +90,23 @@ public class DishesController {
 
     /**
      * 更新菜品
+     *
+     * B2 补跨店更新缺口：此前只校验客户端提交的 storefrontId，拿 A 店菜品 id、
+     * 填 B 店门店号就能跨店修改。现以库里原记录的 storefrontId 为准校验权限，
+     * 并核对提交值与库里值一致，不一致直接 403。
      * */
     @SaCheckLogin
     @PostMapping("/update")
     public ResponseDetails updateDishes(@Valid @RequestBody CreateDishesResult createDishesResult) {
-        if (createDishesResult.getFood() == null || createDishesResult.getFood().getStorefrontId() == null) {
+        if (createDishesResult.getFood() == null || createDishesResult.getFood().getId() == null
+                || createDishesResult.getFood().getStorefrontId() == null) {
             throw new IllegalArgumentException("菜品门店信息不能为空");
         }
-        storeAuthHelper.checkStorePermission(createDishesResult.getFood().getStorefrontId(), "dish:manage");
+        BaseFood existingFood = foodService.getFood(createDishesResult.getFood().getId());
+        storeAuthHelper.checkStorePermission(existingFood.getStorefrontId(), "dish:manage");
+        if (!existingFood.getStorefrontId().equals(createDishesResult.getFood().getStorefrontId())) {
+            throw new BusinessException(403, "不能跨门店修改菜品");
+        }
         return ResponseDetails.ok().put("data", dishesService.updateDishes(createDishesResult));
     }
 }

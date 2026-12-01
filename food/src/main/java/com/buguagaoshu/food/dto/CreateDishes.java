@@ -75,4 +75,25 @@ public class CreateDishes {
 
 
     private List<FileData> fileDataList;
+
+    /**
+     * B2 菜品信息结构化：原料列表。
+     * 后端统一清洗（trim、去空、去重、限数量与单项长度），见 DishInfoUtils。
+     */
+    private List<String> ingredients;
+
+    /**
+     * B2 菜品信息结构化：过敏原列表。
+     */
+    private List<String> allergens;
+
+    /**
+     * B2 菜品信息结构化：忌口提醒列表。
+     */
+    private List<String> dietaryWarnings;
+
+    /**
+     * B2 菜品信息结构化：饮食备注。
+     */
+    private String dietaryNote;
 }

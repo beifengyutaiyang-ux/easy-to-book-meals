@@ -63,6 +63,11 @@ public class FoodService {
         baseFood.setPriceType(createDishes.getPriceType());
         baseFood.setCategoryIds(createDishes.getCategoryIds());
         baseFood.setStock(createDishes.getStock());
+        // B2 菜品信息结构化：写入 4 个字段（实体 setter 内统一清洗）
+        baseFood.setIngredients(createDishes.getIngredients());
+        baseFood.setAllergens(createDishes.getAllergens());
+        baseFood.setDietaryWarnings(createDishes.getDietaryWarnings());
+        baseFood.setDietaryNote(createDishes.getDietaryNote());
         baseFood.setStatus(createDishes.getStatus());
         baseFood.setAllSales(0L);
         baseFood.setMonthlySales(0L);
@@ -101,6 +106,22 @@ public class FoodService {
         existingFood.setBasePrice(updateData.getBasePrice());
         existingFood.setStock(updateData.getStock());
         existingFood.setStatus(updateData.getStatus());
+
+        // B2 菜品信息结构化：4 个字段进入复制清单（全量复制，漏了就会被清空）。
+        // 提交里没带该字段时（raw 为 null / 备注未出现）保留库里原值，
+        // 避免老版本前端或局部提交把已填数据清空；带了空列表/空备注则按清空处理。
+        if (updateData.getIngredientsRaw() != null) {
+            existingFood.setIngredients(updateData.getIngredients());
+        }
+        if (updateData.getAllergensRaw() != null) {
+            existingFood.setAllergens(updateData.getAllergens());
+        }
+        if (updateData.getDietaryWarningsRaw() != null) {
+            existingFood.setDietaryWarnings(updateData.getDietaryWarnings());
+        }
+        if (updateData.isDietaryNotePresent()) {
+            existingFood.setDietaryNote(updateData.getDietaryNote());
+        }
 
         // 3. 更新系统维护的时间戳
         existingFood.setUpdateTime(System.currentTimeMillis());
