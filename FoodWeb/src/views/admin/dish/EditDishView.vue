@@ -150,6 +150,11 @@
         </div>
       </div>
 
+      <!-- B2 阶段二：菜品原料与饮食信息（与新建卡片共用 DishInfoForm） -->
+      <DishInfoForm ref="dishInfoRef" v-model:ingredients="formData.food.ingredients"
+        v-model:allergens="formData.food.allergens" v-model:dietaryWarnings="formData.food.dietaryWarnings"
+        v-model:dietaryNote="formData.food.dietaryNote" />
+
       <!-- 分类编辑/新增弹窗 -->
       <Teleport to="body">
         <EditFoodTagCard :show="showAddCategoryModal" modal-type="add" @close="showAddCategoryModal = false"
@@ -355,6 +360,8 @@
 import { ref, reactive, onMounted, computed, nextTick } from 'vue';
 import EditFoodTagCard from '@/components/card/EditFoodTagCard.vue';
 import SpecConfigCard from '@/components/card/SpecConfigCard.vue';
+import DishInfoForm from '@/components/dish/DishInfoForm.vue';
+import { normalizeDishInfo } from '@/utils/dishInfo.js';
 import ImageUpload from '@/components/upload/ImageUpload.vue';
 import { httpGet, httpPost } from '@/utils/fetch.js';
 import toast from '@/utils/toast.js';
@@ -364,6 +371,7 @@ const route = useRoute()
 const router = useRouter()
 const dishId = route.params.id
 const showSpecModal = ref(false)
+const dishInfoRef = ref(null)
 console.log('当前编辑ID：', dishId)
 const isLoading = ref(true);
 
@@ -487,6 +495,13 @@ const fetchDishDetail = async () => {
 // 数据装载与 UI 状态预处理
 const initData = (data) => {
   formData.food = data.food;
+  // B2 阶段二：4 个结构化字段归一化为表单形态（数组/空字符串），
+  // 老数据 null 时归一化为空，编辑回填已有值；保存时随 food 对象整体回传。
+  const dishInfo = normalizeDishInfo(data.food || {});
+  formData.food.ingredients = dishInfo.ingredients;
+  formData.food.allergens = dishInfo.allergens;
+  formData.food.dietaryWarnings = dishInfo.dietaryWarnings;
+  formData.food.dietaryNote = dishInfo.dietaryNote;
   formData.specGroups = data.specGroups;
   formData.fileDataList = data.fileDataList || [];
 
@@ -546,6 +561,15 @@ const getSkuSpecDetails = (specsArr) => {
 
 // 提交表单保存
 const handleSave = () => {
+  // B2 阶段二：先校验原料/过敏原/忌口/备注（与后端 400 规则一致），不通过则中止提交
+  if (dishInfoRef.value) {
+    const check = dishInfoRef.value.validate();
+    if (!check.valid) {
+      toast.error(check.errors[0]);
+      return;
+    }
+  }
+
   // 组装要提交给后端的数据 (深拷贝防止直接污染视图)
   const postData = {
     food: { ...formData.food },
@@ -605,7 +629,8 @@ const handleSave = () => {
         //   name: 'DishManagement'
         // })
       } else {
-        toast.error('更新菜品失败');
+        // 后端 400 会带明确中文提示（如超限），优先展示后端返回的 message
+        toast.error(res?.message || '更新菜品失败');
       }
     })
     .catch(error => {

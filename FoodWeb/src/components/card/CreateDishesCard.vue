@@ -40,6 +40,11 @@
           </div>
         </section>
 
+        <!-- B2 阶段二：菜品原料与饮食信息（与编辑页共用 DishInfoForm） -->
+        <DishInfoForm ref="dishInfoRef" v-model:ingredients="formData.ingredients"
+          v-model:allergens="formData.allergens" v-model:dietaryWarnings="formData.dietaryWarnings"
+          v-model:dietaryNote="formData.dietaryNote" />
+
         <section class="space-y-4">
           <h4 class="text-sm font-bold text-base-content/50 uppercase tracking-widest flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
@@ -261,6 +266,8 @@ import toast from '@/utils/toast';
 import { useStoreContext } from '@/stores/storeContext.js';
 import EditFoodTagCard from './EditFoodTagCard.vue';
 import ImageUpload from '@/components/upload/ImageUpload.vue';
+import DishInfoForm from '@/components/dish/DishInfoForm.vue';
+import { normalizeDishInfo } from '@/utils/dishInfo.js';
 const props = defineProps({
   modelValue: {
     type: Object,
@@ -288,7 +295,12 @@ const formData = reactive({
   stock: -1,
   status: 1,
   unitPrice: 0,
-  specGroups: []
+  specGroups: [],
+  // B2 阶段二：菜品结构化信息，新建默认空值
+  ingredients: [],
+  allergens: [],
+  dietaryWarnings: [],
+  dietaryNote: ''
 });
 
 const formDataInit = reactive({
@@ -302,9 +314,14 @@ const formDataInit = reactive({
   stock: -1,
   status: 1,
   unitPrice: 0,
-  specGroups: []
+  specGroups: [],
+  ingredients: [],
+  allergens: [],
+  dietaryWarnings: [],
+  dietaryNote: ''
 });
 const isSubmitting = ref(false);
+const dishInfoRef = ref(null);
 const selectedCategories = ref([]);
 const showAddCategoryModal = ref(false);
 
@@ -397,6 +414,12 @@ const handleAddCategory = async (payload) => {
 watch(() => props.modelValue, (newVal) => {
   if (newVal && Object.keys(newVal).length > 0) {
     Object.assign(formData, newVal);
+    // B2 阶段二：编辑回填时 4 个字段归一化为表单形态
+    const dishInfo = normalizeDishInfo(newVal);
+    formData.ingredients = dishInfo.ingredients;
+    formData.allergens = dishInfo.allergens;
+    formData.dietaryWarnings = dishInfo.dietaryWarnings;
+    formData.dietaryNote = dishInfo.dietaryNote;
     if (newVal.categoryIds && Array.isArray(newVal.categoryIds)) {
       selectedCategories.value = newVal.categoryIds.map(c => c.id);
     }
@@ -453,6 +476,14 @@ const fetchTags = async () => {
 // 提交表单
 const handleSubmit = async () => {
   //isSubmitting.value = true;
+  // B2 阶段二：先校验原料/过敏原/忌口/备注（与后端 400 规则一致），不通过则中止提交
+  if (dishInfoRef.value) {
+    const check = dishInfoRef.value.validate();
+    if (!check.valid) {
+      toast.error(check.errors[0]);
+      return;
+    }
+  }
   // 附加当前管理门店 ID（菜品归属门店，后端据此做数据隔离与权限校验）
   const storeContext = useStoreContext();
   if (!storeContext.currentStoreId) {
@@ -481,6 +512,11 @@ const handleSubmit = async () => {
     isSubmitting.value = false;
     // 重置表单数据
     Object.assign(formData, formDataInit);
+    // B2 阶段二：4 个字段用全新空数组/空字符串重置，避免与 formDataInit 共用数组引用
+    formData.ingredients = [];
+    formData.allergens = [];
+    formData.dietaryWarnings = [];
+    formData.dietaryNote = '';
     emit('submit', json.data);
   }
   else {
